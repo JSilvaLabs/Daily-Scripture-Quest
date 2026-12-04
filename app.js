@@ -1,873 +1,757 @@
-/* global window, document, navigator, fetch, localStorage, sessionStorage, setTimeout */
+/* global window, document, navigator, fetch, localStorage, sessionStorage, requestAnimationFrame */
 (function () {
   'use strict';
 
-  var MAX_TRIES = 6;
-  var STORAGE_KEY = 'bda_dsq_state_v1';
+  var COLS = 13, ROWS = 400, MPR = 10, TILE = 44;
+  var GATE_M = [250, 650, 1150, 1650, 2200, 2750, 3350];
+  var CP_M = [700, 1500, 2300, 3200];
+  var SKEY = 'bda_dbd_state_v2';
+  var $ = function (id) { return document.getElementById(id); };
+
+  var STRATA = [
+    { min: 0, max: 700, id: 'qumran', name: 'Qumran Caves & Judea Earth', bg0: '#241812', bg1: '#170e09', d: ['#8c5e3c', '#b47f57', '#583721'], r: ['#696059', '#8a8077', '#443d38'] },
+    { min: 700, max: 1500, id: 'jericho', name: "Walls of Jericho & Hezekiah's Tunnel", bg0: '#291716', bg1: '#1a0d0e', d: ['#9e513b', '#c6735b', '#632c1d'], r: ['#78635a', '#988177', '#4d3e37'] },
+    { min: 1500, max: 2300, id: 'sinai', name: "Pharaoh's Egypt & Sinai Sandstone", bg0: '#2b1e0f', bg1: '#1a1107', d: ['#c48c41', '#e4b36a', '#85581f'], r: ['#876846', '#a78660', '#584129'] },
+    { min: 2300, max: 3200, id: 'redsea', name: "The Red Sea & Paul's Shipwreck", bg0: '#083344', bg1: '#051c28', d: ['#1e6b7b', '#3897a8', '#114450'], r: ['#2b5369', '#457690', '#193545'] },
+    { min: 3200, max: 4001, id: 'berean', name: "Jonah's Deep & The Berean Scroll Vault", bg0: '#0b1026', bg1: '#050814', d: ['#29335c', '#45548b', '#171d38'], r: ['#3f3852', '#645b7d', '#241f31'] }
+  ];
+
+  var RELICS = [
+    [140, 'Great Isaiah Scroll (1QIsa-a)', 'Isaiah 40:8', 'Qumran Cave 1 limestone scroll jar'],
+    [320, 'Qumran Linen Scroll Jar', '2 Timothy 3:16', 'Clay amphora sealing ancient manuscripts'],
+    [510, 'Ketef Hinnom Silver Scroll', 'Numbers 6:24', 'Earliest Priestly Blessing silver amulet'],
+    [660, 'Judean Limestone Oil Lamp', 'Psalm 119:105', 'Herodian nozzle lamp for cave study'],
+    [820, 'Jericho Mudbrick Rampart', 'Joshua 1:9', 'Fallen red-brick wall foundation'],
+    [980, 'Siloam Tunnel Inscription', 'Isaiah 55:8', 'Carved by Hezekiah’s stonecutters'],
+    [1190, 'Tel Dan "House of David" Stele', '2 Samuel 7:16', 'Aramaic stele citing Davidic dynasty'],
+    [1380, 'King Hezekiah Royal Bulla', '2 Chronicles 7:14', 'Winged-sun clay seal impression'],
+    [1620, 'Merneptah Israel Stele', 'Exodus 15:2', 'Egyptian granite monument naming Israel'],
+    [1810, 'Sinai Proto-Alphabetic Tablet', 'Exodus 34:28', 'Early Semitic inscription at Serabit'],
+    [2020, 'Cyrus Cylinder Decree', 'Ezra 7:10', 'Persian clay cylinder on temple return'],
+    [2210, 'Lachish Relief Ostracon', 'Jeremiah 29:11', 'Ink-inscribed potsherd from Judah'],
+    [2460, 'Red Sea Bronze Wheel Rim', 'Exodus 14:14', 'Submerged chariot rim on coral shelf'],
+    [2690, 'Sea of Galilee 1st-C. Boat', 'Mark 10:45', 'Cedar-and-oak hull from Kinneret'],
+    [2930, 'Alexandrian Ship Lead Anchor', 'Acts 20:24', 'Roman grain-vessel anchor off Malta'],
+    [3120, 'Pilate Caesarea Inscription', 'John 19:30', 'Limestone block naming Pontius Pilate'],
+    [3480, 'Joppa Mariner Brass Compass', 'Jonah 2:9', 'Deep-sea artifact honoring Jonah’s vow'],
+    [3890, 'Berean Golden Codex Seal', 'Acts 17:11', 'Seal of daily Scripture examiners']
+  ];
+
+  var EXPLORERS = [
+    { id: 'berean', name: 'Berean Digger', perk: 'Balanced headlamp & pick', unl: 'Starter', coat: '#b45309', hat: '#fde047', om: 1, lm: 1, pow: 1, ok: function () { return true; } },
+    { id: 'ezra', name: 'Ezra the Scribe', perk: '+25% Lamp Oil efficiency', unl: '3 Scrolls or 1 Gate', coat: '#1d4ed8', hat: '#e0f2fe', om: 0.75, lm: 1.05, pow: 1, ok: function (s) { return s.totalScrolls >= 3 || s.gatesCleared >= 1; } },
+    { id: 'deborah', name: 'Deborah the Judge', perk: '+30% Lantern light cone', unl: '700m or 4 Relics', coat: '#991b1b', hat: '#fbbf24', om: 0.9, lm: 1.3, pow: 1, ok: function (s) { return s.bestDepth >= 700 || s.relics.length >= 4; } },
+    { id: 'paul', name: 'Apostle Paul', perk: 'Breaks rock in 1 swing', unl: '1,500m or 8 Relics', coat: '#7f1d1d', hat: '#cbd5e1', om: 0.9, lm: 1.1, pow: 2, ok: function (s) { return s.bestDepth >= 1500 || s.relics.length >= 8; } },
+    { id: 'luke', name: 'Luke the Physician', perk: 'Bright underwater sunbeam', unl: '2,300m Red Sea', coat: '#047857', hat: '#67e8f9', om: 0.85, lm: 1.35, pow: 1.5, ok: function (s) { return s.bestDepth >= 2300; } },
+    { id: 'priscilla', name: 'Priscilla the Scholar', perk: '+25% Score & gilded aura', unl: '3,200m or 12 Relics', coat: '#6d28d9', hat: '#fde68a', om: 0.8, lm: 1.35, pow: 2, ok: function (s) { return s.bestDepth >= 3200 || s.relics.length >= 12; } }
+  ];
+
+  var RARITIES = [
+    { key: 'doctor', name: 'Doctor of Doctrine', m: 1000, col: '#fde047', pts: 400 },
+    { key: 'scholar', name: 'Scholar', m: 850, col: '#c084fc', pts: 300 },
+    { key: 'scribe', name: 'Scribe', m: 600, col: '#60a5fa', pts: 200 },
+    { key: 'berean', name: 'Berean', m: 300, col: '#4ade80', pts: 120 },
+    { key: 'common', name: 'Common', m: 100, col: '#94a3b8', pts: 60 }
+  ];
+
+  var ALIAS = {
+    gen:0,ge:0,genesis:0,ex:1,exo:1,exod:1,exodus:1,lev:2,le:2,num:3,nu:3,deut:4,dt:4,de:4,josh:5,jos:5,judg:6,jdg:6,ruth:7,ru:7,
+    '1sam':8,'1sa':8,'2sam':9,'2sa':9,'1kgs':10,'1ki':10,'2kgs':11,'2ki':11,'1chr':12,'1ch':12,'2chr':13,'2ch':13,
+    ezra:14,ezr:14,neh:15,ne:15,esth:16,est:16,job:17,ps:18,psa:18,psalm:18,psalms:18,prov:19,pro:19,pr:19,eccl:20,ecc:20,
+    song:21,sos:21,songofsongs:21,songofsolomon:21,isa:22,is:22,jer:23,je:23,lam:24,la:24,ezek:25,eze:25,dan:26,da:26,
+    hos:27,ho:27,joel:28,amos:29,am:29,obad:30,ob:30,jonah:31,jon:31,mic:32,nah:33,hab:34,zeph:35,hag:36,zech:37,mal:38,
+    mt:39,mat:39,matt:39,matthew:39,mk:40,mar:40,mark:40,lk:41,luk:41,luke:41,jn:42,joh:42,john:42,acts:43,ac:43,rom:44,ro:44,
+    '1cor':45,'1co':45,'2cor':46,'2co':46,gal:47,ga:47,eph:48,phil:49,php:49,col:50,'1th':51,'1thess':51,'2th':52,'2thess':52,
+    '1tim':53,'1ti':53,'2tim':54,'2ti':54,titus:55,tit:55,phlm:56,phm:56,heb:57,jas:58,jam:58,james:58,'1pet':59,'1pe':59,
+    '2pet':60,'2pe':60,'1jn':61,'1jo':61,'1john':61,'2jn':62,'2jo':62,'3jn':63,'3jo':63,jude:64,rev:65,re:65
+  };
 
   var I18N = {
-    en: {
-      title: 'Daily Scripture Quest',
-      subtitle: 'Deduce the Book, Chapter & Verse in 6 tries (BSB)',
-      modes: { daily: 'Daily Quest', christmas: 'Advent & Nativity', resurrection: 'Resurrection', psalms: 'Psalms & Wisdom', gospels: 'Gospels', practice: 'Unlimited Practice' },
-      book: 'Book', chapter: 'Chapter', verse: 'Verse',
-      selectBook: 'Select book...', filterPlaceholder: 'Filter 66 Bible books...',
-      all66: 'All (66)', ot39: 'OT (39)', nt27: 'NT (27)',
-      submit: 'Submit Guess', nextField: 'Ch \u2192 V',
-      hintGenre: 'Hint 1: Genre', hintCentury: 'Hint 2: Era / Century', hintXref: 'Hint 3: Cross-Reference',
-      exactBook: 'Exact Book', sameDiv: 'Same Division', sameTm: 'Same Testament', otherTm: 'Other Testament',
-      letters: 'letters', exact: 'Exact', close: 'Within \u00b13', away: '>3 away',
-      won: 'Scripture Found!', lost: 'Quest Complete',
-      share: 'Share Emoji Grid', playNext: 'Play Next Verse', viewStats: 'View Stats',
-      copied: 'Emoji grid copied to clipboard!',
-      invalidInput: 'Choose a valid Bible book, chapter, and verse.',
-      invalidChapter: 'Selected book only has {max} chapter(s).',
-      statsTitle: 'Your Quest Statistics', played: 'Played', winPct: 'Win %', streak: 'Streak', best: 'Max Streak', dist: 'Guess Distribution (1\u20136)',
-      helpTitle: 'How to Play Daily Scripture Quest',
-      helpBody: [
-        'Read the Berean Standard Bible verse and deduce its exact Book, Chapter, and Verse within 6 guesses.',
-        'Green = Exact match. Yellow = Right Division/Testament (Book) or within \u00b13 (Chapter/Verse). Gray = Outside division or >3 away.',
-        'Book tiles reveal the target Book letter count & division hint; Chapter & Verse tiles show \u25b2 Higher or \u25bc Lower arrows.',
-        'Keyboard shortcuts: type digits for Chapter/Verse, Tab to switch fields, Enter to submit.'
-      ],
-      seasonAuto: 'Season: Auto'
-    },
-    es: {
-      title: 'B\u00fasqueda B\u00edblica Diaria',
-      subtitle: 'Deduce el Libro, Cap\u00edtulo y Vers\u00edculo en 6 intentos (BSB)',
-      modes: { daily: 'Misi\u00f3n Diaria', christmas: 'Adviento y Navidad', resurrection: 'Resurrecci\u00f3n', psalms: 'Salmos y Sabidur\u00eda', gospels: 'Evangelios', practice: 'Pr\u00e1ctica Ilimitada' },
-      book: 'Libro', chapter: 'Cap\u00edtulo', verse: 'Vers\u00edculo',
-      selectBook: 'Elegir libro...', filterPlaceholder: 'Filtrar los 66 libros...',
-      all66: 'Todos (66)', ot39: 'AT (39)', nt27: 'NT (27)',
-      submit: 'Enviar Intento', nextField: 'Cap \u2192 V',
-      hintGenre: 'Pista 1: G\u00e9nero', hintCentury: 'Pista 2: \u00c9poca / Siglo', hintXref: 'Pista 3: Referencia Cruzada',
-      exactBook: 'Libro Exacto', sameDiv: 'Misma Divisi\u00f3n', sameTm: 'Mismo Testamento', otherTm: 'Otro Testamento',
-      letters: 'letras', exact: 'Exacto', close: 'A \u00b13', away: '>3 lejos',
-      won: '\u00a1Vers\u00edculo Encontrado!', lost: 'Misi\u00f3n Completada',
-      share: 'Compartir Cuadr\u00edcula', playNext: 'Siguiente Vers\u00edculo', viewStats: 'Ver Estad\u00edsticas',
-      copied: '\u00a1Cuadr\u00edcula copiada!',
-      invalidInput: 'Selecciona un libro, cap\u00edtulo y vers\u00edculo v\u00e1lidos.',
-      invalidChapter: 'Este libro solo tiene {max} cap\u00edtulo(s).',
-      statsTitle: 'Estad\u00edsticas', played: 'Jugadas', winPct: '% Victoria', streak: 'Racha', best: 'Mejor Racha', dist: 'Distribuci\u00f3n (1\u20136)',
-      helpTitle: 'C\u00f3mo Jugar',
-      helpBody: [
-        'Lee el vers\u00edculo y deduce Libro, Cap\u00edtulo y Vers\u00edculo en 6 intentos.',
-        'Verde = Exacto. Amarillo = Misma divisi\u00f3n/testamento o dentro de \u00b13. Gris = Lejos.',
-        'Usa teclado num\u00e9rico o teclado f\u00edsico (Tab y Enter).'
-      ],
-      seasonAuto: 'Temporada: Auto'
-    },
-    pt: {
-      title: 'Desafio B\u00edblico Di\u00e1rio',
-      subtitle: 'Descubra o Livro, Cap\u00edtulo e Vers\u00edculo em 6 tentativas (BSB)',
-      modes: { daily: 'Desafio Di\u00e1rio', christmas: 'Advento e Natal', resurrection: 'Ressurrei\u00e7\u00e3o', psalms: 'Salmos e Sabedoria', gospels: 'Evangelhos', practice: 'Pr\u00e1tica Ilimitada' },
-      book: 'Livro', chapter: 'Cap\u00edtulo', verse: 'Vers\u00edculo',
-      selectBook: 'Selecionar livro...', filterPlaceholder: 'Filtrar os 66 livros...',
-      all66: 'Todos (66)', ot39: 'AT (39)', nt27: 'NT (27)',
-      submit: 'Enviar Palpite', nextField: 'Cap \u2192 V',
-      hintGenre: 'Dica 1: G\u00eanero', hintCentury: 'Dica 2: S\u00e9culo / Era', hintXref: 'Dica 3: Refer\u00eancia Cruzada',
-      exactBook: 'Livro Exato', sameDiv: 'Mesma Divis\u00e3o', sameTm: 'Mesmo Testamento', otherTm: 'Outro Testamento',
-      letters: 'letras', exact: 'Exato', close: 'Dentro de \u00b13', away: '>3 longe',
-      won: 'Vers\u00edculo Encontrado!', lost: 'Desafio Conclu\u00eddo',
-      share: 'Compartilhar Grade', playNext: 'Pr\u00f3ximo Vers\u00edculo', viewStats: 'Ver Estat\u00edsticas',
-      copied: 'Grade copiada!',
-      invalidInput: 'Escolha um livro, cap\u00edtulo e vers\u00edculo v\u00e1lidos.',
-      invalidChapter: 'Este livro possui apenas {max} cap\u00edtulo(s).',
-      statsTitle: 'Estat\u00edsticas', played: 'Jogos', winPct: '% Vit\u00f3rias', streak: 'Sequ\u00eancia', best: 'Recorde', dist: 'Distribui\u00e7\u00e3o (1\u20136)',
-      helpTitle: 'Como Jogar',
-      helpBody: [
-        'Leia o vers\u00edculo e descubra Livro, Cap\u00edtulo e Vers\u00edculo em 6 tentativas.',
-        'Verde = Exato. Amarelo = Mesma divis\u00e3o/testamento ou \u00b13. Cinza = Longe.',
-        'Compat\u00edvel com teclado t\u00e1til e teclado f\u00edsico.'
-      ],
-      seasonAuto: 'Esta\u00e7\u00e3o: Auto'
-    },
-    fr: {
-      title: 'Qu\u00eate Biblique Quotidienne',
-      subtitle: 'Trouvez le Livre, Chapitre et Verset en 6 essais (BSB)',
-      modes: { daily: 'Qu\u00eate du Jour', christmas: 'Avent et No\u00ebl', resurrection: 'R\u00e9surrection', psalms: 'Psaumes et Sagesse', gospels: '\u00c9vangiles', practice: 'Pratique Libre' },
-      book: 'Livre', chapter: 'Chapitre', verse: 'Verset',
-      selectBook: 'Choisir un livre...', filterPlaceholder: 'Filtrer les 66 livres...',
-      all66: 'Tous (66)', ot39: 'AT (39)', nt27: 'NT (27)',
-      submit: 'Valider', nextField: 'Ch \u2192 V',
-      hintGenre: 'Indice 1 : Genre', hintCentury: 'Indice 2 : \u00c9poque', hintXref: 'Indice 3 : Renvoi',
-      exactBook: 'Livre Exact', sameDiv: 'M\u00eame Division', sameTm: 'M\u00eame Testament', otherTm: 'Autre Testament',
-      letters: 'lettres', exact: 'Exact', close: '\u00c0 \u00b13', away: '>3 loin',
-      won: 'Verset Trouv\u00e9 !', lost: 'Qu\u00eate Termin\u00e9e',
-      share: 'Partager la Grille', playNext: 'Verset Suivant', viewStats: 'Statistiques',
-      copied: 'Grille copi\u00e9e !',
-      invalidInput: 'S\u00e9lectionnez un livre, chapitre et verset valides.',
-      invalidChapter: 'Ce livre n\u2019a que {max} chapitre(s).',
-      statsTitle: 'Statistiques', played: 'Jou\u00e9es', winPct: '% Victoire', streak: 'S\u00e9rie', best: 'Record', dist: 'Distribution (1\u20136)',
-      helpTitle: 'Comment Jouer',
-      helpBody: [
-        'Trouvez le Livre, Chapitre et Verset en 6 essais.',
-        'Vert = Exact. Jaune = M\u00eame division/testament ou \u00b13. Gris = \u00c9loign\u00e9.'
-      ],
-      seasonAuto: 'Saison : Auto'
-    },
-    id: {
-      title: 'Pencarian Ayat Harian',
-      subtitle: 'Tebak Kitab, Pasal & Ayat dalam 6 percobaan (BSB)',
-      modes: { daily: 'Misi Harian', christmas: 'Adven & Natal', resurrection: 'Kebangkitan', psalms: 'Mazmur & Hikmat', gospels: 'Injil', practice: 'Latihan Bebas' },
-      book: 'Kitab', chapter: 'Pasal', verse: 'Ayat',
-      selectBook: 'Pilih kitab...', filterPlaceholder: 'Cari 66 kitab Alkitab...',
-      all66: 'Semua (66)', ot39: 'PL (39)', nt27: 'PB (27)',
-      submit: 'Kirim Tebakan', nextField: 'Psl \u2192 Ay',
-      hintGenre: 'Petunjuk 1: Genre', hintCentury: 'Petunjuk 2: Abad / Era', hintXref: 'Petunjuk 3: Referensi Silang',
-      exactBook: 'Kitab Tepat', sameDiv: 'Divisi Sama', sameTm: 'Perjanjian Sama', otherTm: 'Perjanjian Lain',
-      letters: 'huruf', exact: 'Tepat', close: 'Dalam \u00b13', away: '>3 jauh',
-      won: 'Ayat Ditemukan!', lost: 'Misi Selesai',
-      share: 'Bagikan Hasil', playNext: 'Ayat Berikutnya', viewStats: 'Statistik',
-      copied: 'Grid emoji disalin!',
-      invalidInput: 'Pilih kitab, pasal, dan ayat yang valid.',
-      invalidChapter: 'Kitab ini hanya memiliki {max} pasal.',
-      statsTitle: 'Statistik Anda', played: 'Main', winPct: '% Menang', streak: 'Beruntun', best: 'Rekor', dist: 'Distribusi (1\u20136)',
-      helpTitle: 'Cara Bermain',
-      helpBody: [
-        'Baca ayat dan tebak Kitab, Pasal, dan Ayat dalam 6 kali tebakan.',
-        'Hijau = Tepat. Kuning = Divisi/Perjanjian sama atau dalam \u00b13.'
-      ],
-      seasonAuto: 'Musim: Otomatis'
-    },
-    tl: {
-      title: 'Araw-araw na Hanap-Talata',
-      subtitle: 'Hulaan ang Aklat, Kabanata at Talata sa 6 na subok (BSB)',
-      modes: { daily: 'Araw-araw', christmas: 'Adbiyento at Pasko', resurrection: 'Muling Pagkabuhay', psalms: 'Mga Awit', gospels: 'Mga Ebanghelyo', practice: 'Libreng Pagsasanay' },
-      book: 'Aklat', chapter: 'Kabanata', verse: 'Talata',
-      selectBook: 'Pumili ng aklat...', filterPlaceholder: 'Salain ang 66 na aklat...',
-      all66: 'Lahat (66)', ot39: 'LT (39)', nt27: 'BT (27)',
-      submit: 'Ipasa ang Hula', nextField: 'Kab \u2192 Tal',
-      hintGenre: 'Pahiwatig 1: Uri', hintCentury: 'Pahiwatig 2: Panahon', hintXref: 'Pahiwatig 3: Kaugnay na Talata',
-      exactBook: 'Tamang Aklat', sameDiv: 'Parehong Dibisyon', sameTm: 'Parehong Tipan', otherTm: 'Kabilang Tipan',
-      letters: 'titik', exact: 'Tama', close: 'Nasa \u00b13', away: '>3 layo',
-      won: 'Nahulaan ang Talata!', lost: 'Tapos na ang Laro',
-      share: 'Ibahagi ang Grid', playNext: 'Susunod na Talata', viewStats: 'Estadistika',
-      copied: 'Nakopya ang emoji grid!',
-      invalidInput: 'Pumili ng wastong aklat, kabanata, at talata.',
-      invalidChapter: 'May {max} kabanata lamang ang aklat na ito.',
-      statsTitle: 'Iyong Estadistika', played: 'Nilaro', winPct: '% Panalo', streak: 'Sunod', best: 'Pinakamataas', dist: 'Distribusyon (1\u20136)',
-      helpTitle: 'Paano Maglaro',
-      helpBody: [
-        'Basahin ang talata at hulaan ang Aklat, Kabanata, at Talata sa 6 na subok.',
-        'Berde = Eksakto. Dilaw = Parehong dibisyon/tipan o nasa \u00b13.'
-      ],
-      seasonAuto: 'Panahon: Auto'
-    },
-    he: {
-      title: '\u05de\u05e9\u05d7\u05e7 \u05d4\u05e4\u05e1\u05d5\u05e7 \u05d4\u05d9\u05d5\u05de\u05d9',
-      subtitle: '\u05d6\u05d4\u05d5 \u05d0\u05ea \u05d4\u05e1\u05e4\u05e8, \u05d4\u05e4\u05e8\u05e7 \u05d5\u05d4\u05e4\u05e1\u05d5\u05e7 \u05d1-6 \u05e0\u05d9\u05e1\u05d9\u05d5\u05e0\u05d5\u05ea (BSB)',
-      modes: { daily: '\u05d7\u05d9\u05d3\u05d4 \u05d9\u05d5\u05de\u05d9\u05ea', christmas: '\u05d7\u05d2 \u05d4\u05de\u05d5\u05dc\u05d3', resurrection: '\u05d4\u05ea\u05d7\u05d9\u05d9\u05d4', psalms: '\u05ea\u05d4\u05d9\u05dc\u05d9\u05dd \u05d5\u05d7\u05db\u05de\u05d4', gospels: '\u05d4\u05d1\u05e9\u05d5\u05e8\u05d5\u05ea', practice: '\u05ea\u05e8\u05d2\u05d5\u05dc \u05d7\u05d5\u05e4\u05e9\u05d9' },
-      book: '\u05e1\u05e4\u05e8', chapter: '\u05e4\u05e8\u05e7', verse: '\u05e4\u05e1\u05d5\u05e7',
-      selectBook: '\u05d1\u05d7\u05e8 \u05e1\u05e4\u05e8...', filterPlaceholder: '\u05e1\u05e0\u05df 66 \u05e1\u05e4\u05e8\u05d9\u05dd...',
-      all66: '\u05d4\u05db\u05dc (66)', ot39: '\u05ea\u05e0"\u05da (39)', nt27: '\u05d1"\u05d7 (27)',
-      submit: '\u05e9\u05dc\u05d7 \u05e0\u05d9\u05d7\u05d5\u05e9', nextField: '\u05e4\u05e8\u05e7 \u2192 \u05e4\u05e1\u05d5\u05e7',
-      hintGenre: '\u05e8\u05de\u05d6 1: \u05e1\u05d5\u05d2\u05d4', hintCentury: '\u05e8\u05de\u05d6 2: \u05ea\u05e7\u05d5\u05e4\u05d4', hintXref: '\u05e8\u05de\u05d6 3: \u05d4\u05e4\u05e0\u05d9\u05d4',
-      exactBook: '\u05e1\u05e4\u05e8 \u05de\u05d3\u05d5\u05d9\u05e7', sameDiv: '\u05d0\u05d5\u05ea\u05d4 \u05d7\u05d8\u05d9\u05d1\u05d4', sameTm: '\u05d0\u05d5\u05ea\u05d4 \u05d1\u05e8\u05d9\u05ea', otherTm: '\u05d1\u05e8\u05d9\u05ea \u05d0\u05d7\u05e8\u05ea',
-      letters: '\u05d0\u05d5\u05ea\u05d9\u05d5\u05ea', exact: '\u05de\u05d3\u05d5\u05d9\u05e7', close: '\u05d1\u05d8\u05d5\u05d5\u05d7 \u00b13', away: '\u05e8\u05d7\u05d5\u05e7 >3',
-      won: '\u05d4\u05e4\u05e1\u05d5\u05e7 \u05e0\u05de\u05e6\u05d0!', lost: '\u05d4\u05de\u05e9\u05d7\u05e7 \u05d4\u05e1\u05ea\u05d9\u05d9\u05dd',
-      share: '\u05e9\u05ea\u05e3 \u05ea\u05d5\u05e6\u05d0\u05d4', playNext: '\u05e4\u05e1\u05d5\u05e7 \u05d4\u05d1\u05d0', viewStats: '\u05e1\u05d8\u05d8\u05d9\u05e1\u05d8\u05d9\u05e7\u05d4',
-      copied: '\u05d4\u05ea\u05d5\u05e6\u05d0\u05d4 \u05d4\u05d5\u05e2\u05ea\u05e7\u05d4!',
-      invalidInput: '\u05d1\u05d7\u05e8 \u05e1\u05e4\u05e8, \u05e4\u05e8\u05e7 \u05d5\u05e4\u05e1\u05d5\u05e7 \u05ea\u05e7\u05d9\u05e0\u05d9\u05dd.',
-      invalidChapter: '\u05d1\u05e1\u05e4\u05e8 \u05d6\u05d4 \u05d9\u05e9 {max} \u05e4\u05e8\u05e7\u05d9\u05dd \u05d1\u05dc\u05d1\u05d3.',
-      statsTitle: '\u05e1\u05d8\u05d8\u05d9\u05e1\u05d8\u05d9\u05e7\u05d4', played: '\u05de\u05e9\u05d7\u05e7\u05d9\u05dd', winPct: '% \u05e0\u05d9\u05e6\u05d7\u05d5\u05df', streak: '\u05e8\u05e6\u05e3', best: '\u05e9\u05d9\u05d0', dist: '\u05d4\u05ea\u05e4\u05dc\u05d2\u05d5\u05ea (1\u20136)',
-      helpTitle: '\u05d0\u05d9\u05da \u05de\u05e9\u05d7\u05e7\u05d9\u05dd',
-      helpBody: [
-        '\u05e7\u05e8\u05d0\u05d5 \u05d0\u05ea \u05d4\u05e4\u05e1\u05d5\u05e7 \u05d5\u05d6\u05d4\u05d5 \u05e1\u05e4\u05e8, \u05e4\u05e8\u05e7 \u05d5\u05e4\u05e1\u05d5\u05e7 \u05d1-6 \u05e0\u05d9\u05e1\u05d9\u05d5\u05e0\u05d5\u05ea.',
-        '\u05d9\u05e8\u05d5\u05e7 = \u05d1\u05d3\u05d9\u05d5\u05e7. \u05e6\u05d4\u05d5\u05d1 = \u05e7\u05e8\u05d5\u05d1 (\u00b13).'
-      ],
-      seasonAuto: '\u05e2\u05d5\u05e0\u05d4: \u05d0\u05d5\u05d8\u05d5\u05de\u05d8\u05d9'
-    },
-    ar: {
-      title: '\u062a\u062d\u062f\u064a \u0627\u0644\u0622\u064a\u0629 \u0627\u0644\u064a\u0648\u0645\u064a',
-      subtitle: '\u0627\u0633\u062a\u0646\u062a\u062c \u0627\u0644\u0633\u0641\u0631 \u0648\u0627\u0644\u0623\u0635\u062d\u0627\u062d \u0648\u0627\u0644\u0622\u064a\u0629 \u0641\u064a 6 \u0645\u062d\u0627\u0648\u0644\u0627\u062a (BSB)',
-      modes: { daily: '\u0627\u0644\u062a\u062d\u062f\u064a \u0627\u0644\u064a\u0648\u0645\u064a', christmas: '\u0627\u0644\u0645\u064a\u0644\u0627\u062f', resurrection: '\u0627\u0644\u0642\u064a\u0627\u0645\u0629', psalms: '\u0627\u0644\u0645\u0632\u0627\u0645\u064a\u0631 \u0648\u0627\u0644\u062d\u0643\u0645\u0629', gospels: '\u0627\u0644\u0623\u0646\u0627\u062c\u064a\u0644', practice: '\u062a\u062f\u0631\u064a\u0628 \u0645\u0641\u062a\u0648\u062d' },
-      book: '\u0627\u0644\u0633\u0641\u0631', chapter: '\u0627\u0644\u0623\u0635\u062d\u0627\u062d', verse: '\u0627\u0644\u0622\u064a\u0629',
-      selectBook: '\u0627\u062e\u062a\u0631 \u0633\u0641\u0631\u0627\u064b...', filterPlaceholder: '\u062a\u0635\u0641\u064a\u0629 66 \u0633\u0641\u0631\u0627\u064b...',
-      all66: '\u0627\u0644\u0643\u0644 (66)', ot39: '\u0639.\u0642 (39)', nt27: '\u0639.\u062c (27)',
-      submit: '\u0625\u0631\u0633\u0627\u0644', nextField: '\u0623\u0635\u062d\u0627\u062d \u2192 \u0622\u064a\u0629',
-      hintGenre: '\u062a\u0644\u0645\u064a\u062d 1: \u0627\u0644\u0646\u0648\u0639', hintCentury: '\u062a\u0644\u0645\u064a\u062d 2: \u0627\u0644\u062d\u0642\u0628\u0629', hintXref: '\u062a\u0644\u0645\u064a\u062d 3: \u0634\u0627\u0647\u062f \u0645\u0631\u062c\u0639\u064a',
-      exactBook: '\u0633\u0641\u0631 \u0645\u0637\u0627\u0628\u0642', sameDiv: '\u0646\u0641\u0633 \u0627\u0644\u0642\u0633\u0645', sameTm: '\u0646\u0641\u0633 \u0627\u0644\u0639\u0647\u062f', otherTm: '\u0639\u0647\u062f \u0622\u062e\u0631',
-      letters: '\u0623\u062d\u0631\u0641', exact: '\u0645\u0637\u0627\u0628\u0642', close: '\u0636\u0645\u0646 \u00b13', away: '>3 \u0628\u0639\u064a\u062f',
-      won: '\u062a\u0645 \u0627\u0643\u062a\u0634\u0627\u0641 \u0627\u0644\u0622\u064a\u0629!', lost: '\u0627\u0646\u062a\u0647\u0649 \u0627\u0644\u062a\u062d\u062f\u064a',
-      share: '\u0645\u0634\u0627\u0631\u0643\u0629 \u0627\u0644\u0646\u062a\u064a\u062c\u0629', playNext: '\u0627\u0644\u0622\u064a\u0629 \u0627\u0644\u062a\u0627\u0644\u064a\u0629', viewStats: '\u0627\u0644\u0625\u062d\u0635\u0627\u0626\u064a\u0627\u062a',
-      copied: '\u062a\u0645 \u0646\u0633\u062e \u0627\u0644\u0646\u062a\u064a\u062c\u0629!',
-      invalidInput: '\u0627\u062e\u062a\u0631 \u0633\u0641\u0631\u0627\u064b \u0648\u0623\u0635\u062d\u0627\u062d\u0627\u064b \u0648\u0622\u064a\u0629 \u0635\u062d\u064a\u062d\u0629.',
-      invalidChapter: '\u064a\u062d\u062a\u0648\u064a \u0647\u0630\u0627 \u0627\u0644\u0633\u0641\u0631 \u0639\u0644\u0649 {max} \u0623\u0635\u062d\u0627\u062d \u0641\u0642\u0637.',
-      statsTitle: '\u0627\u0644\u0625\u062d\u0635\u0627\u0626\u064a\u0627\u062a', played: '\u0627\u0644\u0645\u0628\u0627\u0631\u064a\u0627\u062a', winPct: '% \u0627\u0644\u0641\u0648\u0632', streak: '\u0627\u0644\u062a\u062a\u0627\u0628\u0639', best: '\u0623\u0641\u0636\u0644 \u062a\u062a\u0627\u0628\u0639', dist: '\u0627\u0644\u062a\u0648\u0632\u064a\u0639 (1\u20136)',
-      helpTitle: '\u0637\u0631\u064a\u0642\u0629 \u0627\u0644\u0644\u0639\u0628',
-      helpBody: [
-        '\u0627\u0642\u0631\u0623 \u0627\u0644\u0622\u064a\u0629 \u0648\u0627\u0633\u062a\u0646\u062a\u062c \u0627\u0644\u0633\u0641\u0631 \u0648\u0627\u0644\u0623\u0635\u062d\u0627\u062d \u0648\u0627\u0644\u0622\u064a\u0629 \u0641\u064a 6 \u0645\u062d\u0627\u0648\u0644\u0627\u062a.',
-        '\u0623\u062e\u0636\u0631 = \u0645\u0637\u0627\u0628\u0642. \u0623\u0635\u0641\u0631 = \u0642\u0631\u064a\u0628 (\u00b13).'
-      ],
-      seasonAuto: '\u0627\u0644\u0645\u0648\u0633\u0645: \u062a\u0644\u0642\u0627\u0626\u064a'
-    },
-    fa: {
-      title: '\u0645\u0639\u0645\u0627\u06cc \u0631\u0648\u0632\u0627\u0646\u0647 \u06a9\u062a\u0627\u0628 \u0645\u0642\u062f\u0633',
-      subtitle: '\u06a9\u062a\u0627\u0628\u060c \u0628\u0627\u0628 \u0648 \u0622\u06cc\u0647 \u0631\u0627 \u062f\u0631 6 \u062a\u0644\u0627\u0634 \u062d\u062f\u0633 \u0628\u0632\u0646\u06cc\u062f (BSB)',
-      modes: { daily: '\u0645\u0639\u0645\u0627\u06cc \u0631\u0648\u0632\u0627\u0646\u0647', christmas: '\u0645\u06cc\u0644\u0627\u062f \u0645\u0633\u06cc\u062d', resurrection: '\u0631\u0633\u062a\u0627\u062e\u06cc\u0632', psalms: '\u0645\u0632\u0627\u0645\u06cc\u0631 \u0648 \u062d\u06a9\u0645\u062a', gospels: '\u0627\u0646\u0627\u062c\u06cc\u0644', practice: '\u062a\u0645\u0631\u06cc\u0646 \u0622\u0632\u0627\u062f' },
-      book: '\u06a9\u062a\u0627\u0628', chapter: '\u0628\u0627\u0628', verse: '\u0622\u06cc\u0647',
-      selectBook: '\u0627\u0646\u062a\u062e\u0627\u0628 \u06a9\u062a\u0627\u0628...', filterPlaceholder: '\u062c\u0633\u062a\u062c\u0648\u06cc 66 \u06a9\u062a\u0627\u0628...',
-      all66: '\u0647\u0645\u0647 (66)', ot39: '\u0639.\u0639\u062a\u06cc\u0642 (39)', nt27: '\u0639.\u062c\u062f\u06cc\u062f (27)',
-      submit: '\u062b\u0628\u062a \u062d\u062f\u0633', nextField: '\u0628\u0627\u0628 \u2192 \u0622\u06cc\u0647',
-      hintGenre: '\u0631\u0627\u0647\u0646\u0645\u0627 1: \u0633\u0628\u06a9', hintCentury: '\u0631\u0627\u0647\u0646\u0645\u0627 2: \u062f\u0648\u0631\u0647', hintXref: '\u0631\u0627\u0647\u0646\u0645\u0627 3: \u0627\u0631\u062c\u0627\u0639',
-      exactBook: '\u06a9\u062a\u0627\u0628 \u062f\u0642\u06cc\u0642', sameDiv: '\u0628\u062e\u0634 \u0645\u0634\u0627\u0628\u0647', sameTm: '\u0639\u0647\u062f \u0645\u0634\u0627\u0628\u0647', otherTm: '\u0639\u0647\u062f \u062f\u06cc\u06af\u0631',
-      letters: '\u062d\u0631\u0641', exact: '\u062f\u0642\u06cc\u0642', close: '\u062f\u0631 \u00b13', away: '>3 \u062f\u0648\u0631',
-      won: '\u0622\u06cc\u0647 \u067e\u06cc\u062f\u0627 \u0634\u062f!', lost: '\u067e\u0627\u06cc\u0627\u0646 \u0628\u0627\u0632\u06cc',
-      share: '\u0627\u0634\u062a\u0631\u0627\u06a9\u200c\u06af\u0630\u0627\u0631\u06cc', playNext: '\u0622\u06cc\u0647 \u0628\u0639\u062f\u06cc', viewStats: '\u0622\u0645\u0627\u0631',
-      copied: '\u062c\u062f\u0648\u0644 \u06a9\u067e\u06cc \u0634\u062f!',
-      invalidInput: '\u06a9\u062a\u0627\u0628\u060c \u0628\u0627\u0628 \u0648 \u0622\u06cc\u0647 \u0645\u0639\u062a\u0628\u0631 \u0627\u0646\u062a\u062e\u0627\u0628 \u06a9\u0646\u06cc\u062f.',
-      invalidChapter: '\u0627\u06cc\u0646 \u06a9\u062a\u0627\u0628 \u0641\u0642\u0637 {max} \u0628\u0627\u0628 \u062f\u0627\u0631\u062f.',
-      statsTitle: '\u0622\u0645\u0627\u0631 \u0634\u0645\u0627', played: '\u0628\u0627\u0632\u06cc', winPct: '% \u0628\u0631\u062f', streak: '\u0631\u06a9\u0648\u0631\u062f \u0641\u0639\u0644\u06cc', best: '\u0628\u0647\u062a\u0631\u06cc\u0646', dist: '\u062a\u0648\u0632\u06cc\u0639 (1\u20136)',
-      helpTitle: '\u0631\u0627\u0647\u0646\u0645\u0627\u06cc \u0628\u0627\u0632\u06cc',
-      helpBody: [
-        '\u0622\u06cc\u0647 \u0631\u0627 \u0628\u062e\u0648\u0627\u0646\u06cc\u062f \u0648 \u06a9\u062a\u0627\u0628\u060c \u0628\u0627\u0628 \u0648 \u0622\u06cc\u0647 \u0631\u0627 \u062f\u0631 6 \u062a\u0644\u0627\u0634 \u067e\u06cc\u062f\u0627 \u06a9\u0646\u06cc\u062f.',
-        '\u0633\u0628\u0632 = \u062f\u0642\u06cc\u0642. \u0632\u0631\u062f = \u0646\u0632\u062f\u06cc\u06a9 (\u00b13).'
-      ],
-      seasonAuto: '\u0641\u0635\u0644: \u062e\u0648\u062f\u06a9\u0627\u0631'
-    }
+    en: { t: 'Daily Biblical Dig', d: 'DEPTH', sc: 'SCORE / SCROLLS', o: 'Lamp Oil', mn: 'Menu', ex: 'Explorer', se: 'Season/Sky', dr: 'MEGA-DRILL', dv: 'DIVE', sf: 'Surface', gt: 'Vault Gate', m: ['Daily UTC Quest', 'Christmas Nativity Pack', 'Unlimited Mode'], h: 'Hint', sub: 'Submit Drill', ph: 'Book Ch:V (e.g. John 3:16)...', ch: 'Or quick-tap scholarly reference:', cm: 'Did you mean', ok: 'Confirm', rf: 'Relic Discovered!', cp: 'Checkpoint! Lamp Oil Refilled', vic: 'Berean Scroll Vault Reached (4,000m)!', sh: 'Share Dig Grid', nr: 'New Excavation', co: 'Dig summary copied!' },
+    es: { t: 'Excavación Bíblica', d: 'PROF.', sc: 'PUNTOS / ROLLOS', o: 'Aceite', mn: 'Menú', ex: 'Explorador', se: 'Estación/Cielo', dr: 'MEGAPRUEBA', dv: 'BUCEAR', sf: 'Superficie', gt: 'Sello', m: ['Misión Diaria UTC', 'Pack Navidad', 'Modo Ilimitado'], h: 'Pista', sub: 'Enviar', ph: 'Libro Cap:V (ej. Juan 3:16)...', ch: 'O toca una referencia:', cm: '¿Quisiste decir', ok: 'Confirmar', rf: '¡Reliquia Hallada!', cp: '¡Punto de Control! Aceite lleno', vic: '¡Bóveda Bereana Alcanzada!', sh: 'Compartir', nr: 'Nueva Excavación', co: '¡Resumen copiado!' },
+    pt: { t: 'Escavação Bíblica', d: 'PROF.', sc: 'PONTOS / ROLOS', o: 'Óleo', mn: 'Menu', ex: 'Explorador', se: 'Estação/Céu', dr: 'MEGABROCA', dv: 'MERGULHAR', sf: 'Superfície', gt: 'Portal', m: ['Missão Diária UTC', 'Pack Natal', 'Modo Ilimitado'], h: 'Dica', sub: 'Enviar', ph: 'Livro Cap:V (ex. João 3:16)...', ch: 'Ou toque na referência:', cm: 'Você quis dizer', ok: 'Confirmar', rf: 'Relíquia Descoberta!', cp: 'Marco! Óleo recarregado', vic: 'Cofre Bereano Alcançado!', sh: 'Compartilhar', nr: 'Nova Escavação', co: 'Resumo copiado!' },
+    fr: { t: 'Fouille Biblique', d: 'PROF.', sc: 'SCORE / ROUL.', o: 'Huile', mn: 'Menu', ex: 'Explorateur', se: 'Saison/Ciel', dr: 'MÉGA-FORAGE', dv: 'PLONGER', sf: 'Surface', gt: 'Sceau', m: ['Quête UTC', 'Pack Noël', 'Mode Illimité'], h: 'Indice', sub: 'Valider', ph: 'Livre Ch:V (ex. Jean 3:16)...', ch: 'Ou touchez une référence :', cm: 'Voulez-vous dire', ok: 'Confirmer', rf: 'Relique Découverte !', cp: 'Palier atteint ! Huile pleine', vic: 'Coffre Béréen atteint !', sh: 'Partager', nr: 'Nouvelle Fouille', co: 'Résumé copié !' },
+    id: { t: 'Gali Alkitab Harian', d: 'DALAM', sc: 'SKOR / GUL.', o: 'Minyak', mn: 'Menu', ex: 'Penjelajah', se: 'Musim/Langit', dr: 'BOR MEGA', dv: 'SELAM', sf: 'Permukaan', gt: 'Gerbang', m: ['Misi Harian UTC', 'Paket Natal', 'Mode Bebas'], h: 'Petunjuk', sub: 'Kirim', ph: 'Kitab Psl:Ay (mis. Yohanes 3:16)...', ch: 'Atau ketuk referensi:', cm: 'Maksud Anda', ok: 'Konfirmasi', rf: 'Relik Ditemukan!', cp: 'Pos Lapisan! Minyak penuh', vic: 'Ruang Berea Tercapai!', sh: 'Bagikan', nr: 'Gali Baru', co: 'Ringkasan disalin!' },
+    tl: { t: 'Hukay sa Kasulatan', d: 'LALIM', sc: 'PUNTOS / BAL.', o: 'Langis', mn: 'Menu', ex: 'Manlalakbay', se: 'Panahon/Langit', dr: 'MEGA-DRILL', dv: 'SISID', sf: 'Ibabaw', gt: 'Tarangkahan', m: ['Araw-araw UTC', 'Pakete ng Pasko', 'Walang Hanggan'], h: 'Pahiwatig', sub: 'Ipasa', ph: 'Aklat Kab:Tal...', ch: 'O pindutin ang talata:', cm: 'Ibig mo bang sabihin', ok: 'Kumpirmahin', rf: 'Relikya Natagpuan!', cp: 'Himpilan! Puno ang langis', vic: 'Naabot ang Berean Vault!', sh: 'Ibahagi', nr: 'Bagong Hukay', co: 'Nakopya ang buod!' },
+    he: { t: 'חפירה מקראית יומית', d: 'עומק', sc: 'ניקוד / מגילות', o: 'שמן', mn: 'תפריט', ex: 'חוקר', se: 'עונה/שמיים', dr: 'מקדח-על', dv: 'צלילה', sf: 'פני השטח', gt: 'שער', m: ['משימה יומית', 'חבילת חג המולד', 'מצב חופשי'], h: 'רמז', sub: 'שלח', ph: 'ספר פרק:פסוק...', ch: 'או בחר מראה מקום:', cm: 'האם התכוונת ל', ok: 'אישור', rf: 'ממצא ארכיאולוגי!', cp: 'תחנת עומק! השמן מולא', vic: 'הגעת לכספת המגילות!', sh: 'שתף', nr: 'חפירה חדשה', co: 'הסיכום הועתק!' },
+    ar: { t: 'التنقيب الكتابي', d: 'العمق', sc: 'النقاط / اللفائف', o: 'زيت', mn: 'القائمة', ex: 'مستكشف', se: 'الموسم/السماء', dr: 'حفر خارق', dv: 'غوص', sf: 'السطح', gt: 'بوابة', m: ['تحدي اليوم', 'حزمة الميلاد', 'وضع مفتوح'], h: 'تلميح', sub: 'إرسال', ph: 'السفر الإصحاح:الآية...', ch: 'أو اختر مرجعًا:', cm: 'هل تقصد', ok: 'تأكيد', rf: 'تم اكتشاف أثر!', cp: 'نقطة حفظ! الزيت ممتلئ', vic: 'بلغت خزينة بيرية!', sh: 'مشاركة', nr: 'تنقيب جديد', co: 'تم نسخ الملخص!' },
+    fa: { t: 'کاوش روزانه کتاب', d: 'عمق', sc: 'امتیاز / طومار', o: 'روغن', mn: 'منو', ex: 'کاوشگر', se: 'فصل/آسمان', dr: 'مته ویژه', dv: 'غوص', sf: 'سطح', gt: 'دروازه', m: ['چالش روزانه', 'بسته میلاد', 'حالت آزاد'], h: 'راهنما', sub: 'ثبت', ph: 'کتاب فصل:آیه...', ch: 'یا لمس مرجع:', cm: 'منظور شما', ok: 'تایید', rf: 'اثر باستانی یافت شد!', cp: 'ایستگاه! روغن پر شد', vic: 'به خزانه بريه رسیدید!', sh: 'اشتراک', nr: 'کاوش جدید', co: 'خلاصه کپی شد!' }
   };
 
-  var dataset = null;
-  var state = {
-    played: 0,
-    wins: 0,
-    streak: 0,
-    maxStreak: 0,
-    dist: [0, 0, 0, 0, 0, 0],
-    solvedKeys: {},
-    dailyProgress: {}
-  };
+  var wc, gc, fc, wC, gC, fC, ds = null, grid = [], hp = [], wob = {}, pts = [], drops = [], fish = [], ac = null;
+  var camY = 0, shake = 0, lastT = 0, vw = 600, vh = 500, dpr = 1, hDir = null, hTim = 0, unlSeen = {};
+  var st = { lang: document.documentElement.lang || 'en', mode: 'daily', sky: 'auto', sfx: true, dpad: true, untimed: false, rm: false, exp: 'berean', bestDepth: 0, totalScrolls: 0, gatesCleared: 0, relics: [], gates: [] };
+  var run = { seed: 1, px: 6, py: 0, vx: 264, vy: 0, dir: 1, sw: 0, m: 0, maxM: 0, sc: 0, scr: 0, oil: 100, chg: 0, gIdx: 0, cp: 0, done: false, anim: null, pr: null, tm: 25, iv: null, deck: [], lastSt: '' };
 
-  var ui = {
-    lang: document.documentElement.lang || 'en',
-    mode: 'daily',
-    packIndex: 0,
-    practiceIndex: 0,
-    target: null,
-    guesses: [],
-    status: 'playing', // 'playing' | 'won' | 'lost'
-    selectedBookIdx: null,
-    chapterStr: '',
-    verseStr: '',
-    activeField: 'book', // 'book' | 'chapter' | 'verse'
-    tmFilter: 'ALL',
-    bookSearch: '',
-    hintsUnlocked: { genre: false, century: false, xref: false }
-  };
+  function tr() { return I18N[st.lang] || I18N.en; }
+  function esc(s) { return String(s || '').replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function clp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+  function expObj() { return EXPLORERS.find(function (e) { return e.id === st.exp; }) || EXPLORERS[0]; }
+  function utcKey() { var d = new Date(); return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0') + '-' + String(d.getUTCDate()).padStart(2, '0'); }
+  function stratum(m) { for (var i = 0; i < STRATA.length; i++) if (m < STRATA[i].max) return STRATA[i]; return STRATA[4]; }
+  function hash(s) { for (var h = 2166136261, i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+  function rng32(a) { return function () { var t = a += 0x6D2B79F5; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
-  function t() {
-    return I18N[ui.lang] || I18N.en;
-  }
-
-  function esc(s) {
-    return String(s || '').replace(/[&<>"']/g, function (c) {
-      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
-    });
-  }
-
-  function showToast(msg) {
-    var el = document.getElementById('dsq-toast');
-    if (!el) return;
-    el.textContent = msg;
-    el.classList.add('show');
-    if (el.__timer) clearTimeout(el.__timer);
-    el.__timer = setTimeout(function () { el.classList.remove('show'); }, 2800);
-  }
-
-  function getUtcDateKey() {
-    var now = new Date();
-    var y = now.getUTCFullYear();
-    var m = String(now.getUTCMonth() + 1).padStart(2, '0');
-    var d = String(now.getUTCDate()).padStart(2, '0');
-    return y + '-' + m + '-' + d;
-  }
-
-  function getUtcDayOfYearIndex() {
-    var now = new Date();
-    var start = Date.UTC(now.getUTCFullYear(), 0, 1);
-    var today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
-    return Math.floor((today - start) / 86400000) % 366;
-  }
-
-  function loadState() {
+  function sfx(tp) {
+    if (!st.sfx) return;
     try {
-      var raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        var parsed = JSON.parse(raw);
-        if (parsed && typeof parsed === 'object') {
-          state.played = Number(parsed.played) || 0;
-          state.wins = Number(parsed.wins) || 0;
-          state.streak = Number(parsed.streak) || 0;
-          state.maxStreak = Number(parsed.maxStreak) || 0;
-          state.dist = Array.isArray(parsed.dist) && parsed.dist.length === 6 ? parsed.dist : [0, 0, 0, 0, 0, 0];
-          state.solvedKeys = parsed.solvedKeys && typeof parsed.solvedKeys === 'object' ? parsed.solvedKeys : {};
-          state.dailyProgress = parsed.dailyProgress && typeof parsed.dailyProgress === 'object' ? parsed.dailyProgress : {};
-        }
-      }
+      if (!ac) { var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return; ac = new AC(); }
+      if (ac.state === 'suspended') ac.resume();
+      var t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain();
+      o.connect(g); g.connect(ac.destination);
+      if (tp === 'dig') { o.type = 'triangle'; o.frequency.setValueAtTime(185, t); o.frequency.exponentialRampToValueAtTime(70, t + 0.08); g.gain.setValueAtTime(0.13, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.09); o.start(t); o.stop(t + 0.09); }
+      else if (tp === 'splash') { o.type = 'sine'; o.frequency.setValueAtTime(320, t); o.frequency.exponentialRampToValueAtTime(520, t + 0.1); g.gain.setValueAtTime(0.09, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.11); o.start(t); o.stop(t + 0.11); }
+      else if (tp === 'pick') { o.type = 'sine'; o.frequency.setValueAtTime(523, t); o.frequency.setValueAtTime(659, t + 0.06); o.frequency.setValueAtTime(784, t + 0.12); g.gain.setValueAtTime(0.12, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.24); o.start(t); o.stop(t + 0.24); }
+      else if (tp === 'relic') { o.type = 'triangle'; [523, 659, 784, 1046].forEach(function (f, i) { o.frequency.setValueAtTime(f, t + i * 0.07); }); g.gain.setValueAtTime(0.16, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.36); o.start(t); o.stop(t + 0.36); }
+      else if (tp === 'drill') { o.type = 'sawtooth'; o.frequency.setValueAtTime(110, t); o.frequency.linearRampToValueAtTime(240, t + 0.4); o.frequency.linearRampToValueAtTime(90, t + 0.9); g.gain.setValueAtTime(0.13, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.95); o.start(t); o.stop(t + 0.95); }
+      else { o.type = 'square'; o.frequency.setValueAtTime(150, t); o.frequency.setValueAtTime(120, t + 0.09); g.gain.setValueAtTime(0.06, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.18); o.start(t); o.stop(t + 0.18); }
     } catch (e) {}
   }
 
-  function saveState() {
+  function save() { try { localStorage.setItem(SKEY, JSON.stringify(st)); } catch (e) {} }
+  function load() {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      var raw = localStorage.getItem(SKEY);
+      if (raw) { var p = JSON.parse(raw); Object.keys(st).forEach(function (k) { if (p[k] !== undefined) st[k] = p[k]; }); }
+      var q = new URLSearchParams(location.search).get('mode') || new URLSearchParams(location.search).get('pack');
+      if (q === 'daily' || q === 'christmas' || q === 'practice') st.mode = q;
     } catch (e) {}
-    var mastered = Math.min(30, Object.keys(state.solvedKeys).length);
-    var winPct = state.played > 0 ? Math.round((state.wins / state.played) * 100) : 0;
-    if (typeof window.bdaReportProgress === 'function') {
-      window.bdaReportProgress('daily-scripture-quest', mastered, 30, winPct);
+    st.rm = st.rm || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    EXPLORERS.forEach(function (ex) { if (ex.ok(st)) unlSeen[ex.id] = true; });
+  }
+
+  function passport() {
+    if (typeof window.bdaReportProgress !== 'function') return;
+    var m = Math.min(30, st.relics.length + st.gatesCleared + Math.min(5, st.totalScrolls));
+    var pct = Math.min(100, Math.round((run.maxM / 4000) * 60 + (run.gIdx / 7) * 40));
+    window.bdaReportProgress('daily-scripture-quest', m, 30, pct);
+  }
+
+  function toast(msg) {
+    var el = $('dbd-toast'); if (!el) return;
+    el.textContent = msg; el.classList.add('show');
+    clearTimeout(el._t); el._t = setTimeout(function () { el.classList.remove('show'); }, 2400);
+  }
+
+  function banner(msg, ms) {
+    var el = $('dbd-banner'); if (!el) return;
+    el.textContent = msg; el.hidden = false;
+    clearTimeout(el._t); el._t = setTimeout(function () { el.hidden = true; }, ms || 3200);
+  }
+
+  function buildWorld(seed) {
+    var rng = rng32(seed);
+    grid = []; hp = []; wob = {};
+    for (var r = 0; r <= ROWS; r++) {
+      var row = [], rh = [];
+      for (var c = 0; c < COLS; c++) {
+        if (r === 0) { row.push(0); rh.push(0); continue; }
+        var x = rng(), t = 1, h = 1;
+        if (r > 3 && c !== 6 && x < 0.065) { t = 7; h = 2; }
+        else if (r > 5 && x < 0.24) { t = 2; h = 2; }
+        else if (r > 12 && c !== 6 && x < 0.29) { t = 3; h = 4; }
+        else if (x > 0.945) { t = 4; }
+        else if (x > 0.91 && x <= 0.945) { t = 5; }
+        else if (x > 0.885 && x <= 0.91) { t = 6; }
+        else if (x > 0.83 && x <= 0.86 && r > 2) { t = 0; h = 0; }
+        row.push(t); rh.push(h);
+      }
+      grid.push(row); hp.push(rh);
+    }
+    grid[1][6] = 0; hp[1][6] = 0; grid[2][6] = 1; hp[2][6] = 1;
+    CP_M.forEach(function (m) {
+      var r = Math.floor(m / MPR);
+      for (var c = 5; c <= 7; c++) { grid[r][c] = 0; hp[r][c] = 0; }
+      grid[r][6] = 10;
+    });
+    GATE_M.forEach(function (m, i) {
+      var r = Math.floor(m / MPR), cx = 4 + ((i * 3) % 5);
+      for (var d = -1; d <= 1; d++) { grid[r][cx + d] = 0; hp[r][cx + d] = 0; if (r > 1) { grid[r - 1][cx + d] = 0; hp[r - 1][cx + d] = 0; } }
+      grid[r][cx] = 9;
+    });
+    RELICS.forEach(function (rel, i) {
+      var r = clp(Math.floor(rel[0] / MPR), 2, ROWS - 3), c = 2 + ((i * 5 + 3) % (COLS - 4));
+      if (grid[r][c] === 9 || grid[r][c] === 10) c = (c + 2) % COLS;
+      grid[r][c] = 8; hp[r][c] = 1; wob['rel_' + r + '_' + c] = i;
+    });
+    for (var cc = 3; cc <= 9; cc++) { grid[ROWS - 2][cc] = 0; hp[ROWS - 2][cc] = 0; grid[ROWS - 1][cc] = 0; hp[ROWS - 1][cc] = 0; }
+    grid[ROWS][6] = 10;
+    fish = [];
+    for (var f = 0; f < 18; f++) fish.push({ x: Math.random() * COLS * TILE, y: (235 + Math.random() * 80) * TILE, vx: (Math.random() < 0.5 ? -1 : 1) * (24 + Math.random() * 34), sz: 6 + Math.random() * 6, hue: 185 + Math.random() * 40 });
+  }
+
+  function buildDeck(seed) {
+    if (!ds || !ds.verses) return [];
+    var pool = ds.verses;
+    if (st.mode === 'christmas') {
+      var xm = pool.filter(function (v) { return v.p === 'christmas'; });
+      if (xm.length >= 7) pool = xm;
+    }
+    var rng = rng32(seed ^ 0x9e3779b9), arr = pool.slice();
+    for (var i = arr.length - 1; i > 0; i--) { var j = Math.floor(rng() * (i + 1)), tmp = arr[i]; arr[i] = arr[j]; arr[j] = tmp; }
+    return arr.slice(0, 14);
+  }
+
+  function startRun(newMode) {
+    if (newMode) st.mode = newMode;
+    save();
+    var sStr = st.mode === 'daily' ? ('daily-' + utcKey()) : st.mode === 'christmas' ? ('xmas-' + utcKey()) : ('unlim-' + Date.now() + '-' + Math.random());
+    var seed = hash(sStr);
+    Object.assign(run, { seed: seed, px: 6, py: 0, vx: 6 * TILE, vy: 0, dir: 1, sw: 0, m: 0, maxM: 0, sc: 0, scr: 0, oil: 100, chg: 0, gIdx: 0, cp: 0, done: false, anim: null, pr: null, lastSt: '', deck: buildDeck(seed) });
+    st.gates = []; pts = [];
+    buildWorld(seed); buildRuler(); hud();
+    banner(tr().t + ' — ' + tr().m[st.mode === 'daily' ? 0 : st.mode === 'christmas' ? 1 : 2], 2800);
+  }
+
+  function burst(wx, wy, col, n, isSpark) {
+    if (st.rm) return;
+    for (var i = 0; i < n; i++) {
+      var a = Math.random() * Math.PI * 2, sp = isSpark ? 30 + Math.random() * 80 : 40 + Math.random() * 140;
+      pts.push({ x: wx, y: wy, vx: Math.cos(a) * sp, vy: (isSpark ? -50 : -35) + Math.sin(a) * sp, sz: 3 + Math.random() * 3.5, col: col, l: 0.5 + Math.random() * 0.4, ml: 0.9 });
     }
   }
 
-  function evaluateGuess(guess, target) {
-    var gBook = dataset.books[guess.b];
-    var tBook = dataset.books[target.b];
-
-    var bookState = 'miss';
-    var bookBadge = t().otherTm;
-    if (guess.b === target.b) {
-      bookState = 'exact';
-      bookBadge = t().exactBook;
-    } else if (gBook.d === tBook.d) {
-      bookState = 'close';
-      bookBadge = t().sameDiv;
-    } else if (gBook.tm === tBook.tm) {
-      bookState = 'close';
-      bookBadge = t().sameTm;
-    }
-
-    var targetLetters = tBook.n.replace(/\s+/g, '').length;
-    var bookSub = bookBadge + ' \u00b7 ' + targetLetters + ' ' + t().letters + ' (' + tBook.tm + ')';
-
-    function evalNum(gVal, tVal) {
-      if (gVal === tVal) {
-        return { state: 'exact', arrow: '\u2713', label: t().exact };
+  function checkUnlocks() {
+    EXPLORERS.forEach(function (ex) {
+      if (ex.ok(st) && !unlSeen[ex.id]) {
+        unlSeen[ex.id] = true;
+        toast('Explorer Unlocked: ' + ex.name + '!');
       }
-      var diff = Math.abs(gVal - tVal);
-      var arrow = tVal > gVal ? '\u25b2' : '\u25bc';
-      if (diff <= 3) {
-        return { state: 'close', arrow: arrow, label: arrow + ' ' + t().close };
-      }
-      return { state: 'miss', arrow: arrow, label: arrow + ' ' + t().away };
-    }
-
-    return {
-      b: guess.b,
-      c: guess.c,
-      v: guess.v,
-      bookName: gBook.n,
-      bookState: bookState,
-      bookSub: bookSub,
-      chEval: evalNum(guess.c, target.c),
-      vEval: evalNum(guess.v, target.v)
-    };
+    });
   }
 
-  function pickTargetForMode(mode, advance) {
-    ui.mode = mode;
-    ui.guesses = [];
-    ui.status = 'playing';
-    ui.selectedBookIdx = null;
-    ui.chapterStr = '';
-    ui.verseStr = '';
-    ui.activeField = 'book';
-    ui.hintsUnlocked = { genre: false, century: false, xref: false };
+  function collect(t, r, c) {
+    var wx = c * TILE + 22, wy = r * TILE + 22, mult = st.exp === 'priscilla' ? 1.25 : 1;
+    if (t === 4) { run.sc += Math.round(40 * mult); run.chg = Math.min(10, run.chg + 2); sfx('pick'); burst(wx, wy, '#fde047', 12, true); }
+    else if (t === 5) { run.scr++; st.totalScrolls++; run.sc += Math.round(65 * mult); run.chg = Math.min(10, run.chg + 3); sfx('pick'); burst(wx, wy, '#93c5fd', 14, true); checkUnlocks(); passport(); }
+    else if (t === 6) { run.oil = Math.min(100, run.oil + 35); run.sc += 20; sfx('pick'); burst(wx, wy, '#fb923c', 10, true); }
+    else if (t === 8) {
+      var id = wob['rel_' + r + '_' + c];
+      if (id !== undefined) {
+        if (st.relics.indexOf(id) === -1) st.relics.push(id);
+        run.sc += Math.round(150 * mult); run.chg = Math.min(10, run.chg + 4);
+        sfx('relic'); burst(wx, wy, '#fde047', 20, true);
+        banner(tr().rf + ' ' + RELICS[id][1] + ' (' + RELICS[id][2] + ')', 4200);
+        checkUnlocks(); passport();
+      }
+    }
+  }
 
-    if (mode === 'daily') {
-      var dayIdx = getUtcDayOfYearIndex();
-      ui.target = dataset.verses[dayIdx];
-      var dateKey = getUtcDateKey();
-      var savedDaily = state.dailyProgress[dateKey];
-      if (savedDaily && Array.isArray(savedDaily.guesses)) {
-        ui.guesses = savedDaily.guesses;
-        ui.status = savedDaily.status || 'playing';
-        ui.hintsUnlocked = savedDaily.hintsUnlocked || ui.hintsUnlocked;
+  function move(dx, dy) {
+    if (run.anim || run.pr || $('dbd-modal-backdrop').classList.contains('open')) return;
+    if (dx !== 0) run.dir = dx > 0 ? 1 : -1;
+    var nx = clp(run.px + dx, 0, COLS - 1), ny = clp(run.py + dy, 0, ROWS);
+    if (nx === run.px && ny === run.py) return;
+    var t = grid[ny][nx], ex = expObj(), dm = ny * MPR, uw = dm >= 2300;
+    if (t === 0 || t === 9 || t === 10) {
+      run.px = nx; run.py = ny;
+      if (uw) sfx('splash');
+      if (t === 10) {
+        run.oil = 100; run.cp = ny;
+        if (ny >= ROWS - 1) victory(); else { sfx('pick'); banner(tr().cp, 2800); }
+      } else if (t === 9) {
+        grid[ny][nx] = 0;
+        var gi = GATE_M.findIndex(function (gm) { return Math.abs(gm - dm) <= 20; });
+        if (gi >= run.gIdx) run.gIdx = gi;
+        openDrill();
       }
-    } else if (mode === 'practice') {
-      if (advance) {
-        ui.practiceIndex = (ui.practiceIndex + 1 + Math.floor(Math.random() * 17)) % dataset.verses.length;
-      } else {
-        ui.practiceIndex = Math.floor(Math.random() * dataset.verses.length);
-      }
-      ui.target = dataset.verses[ui.practiceIndex];
     } else {
-      var packList = dataset.verses.filter(function (v) { return v.p === mode; });
-      if (!packList.length) packList = dataset.verses;
-      if (advance) {
-        ui.packIndex = (ui.packIndex + 1) % packList.length;
-      } else {
-        ui.packIndex = 0;
-      }
-      ui.target = packList[ui.packIndex];
-    }
-
-    renderAll();
-  }
-
-  function submitGuess() {
-    if (ui.status !== 'playing' || !ui.target) return;
-    if (ui.selectedBookIdx === null || !ui.chapterStr || !ui.verseStr) {
-      showToast(t().invalidInput);
-      return;
-    }
-    var book = dataset.books[ui.selectedBookIdx];
-    var ch = parseInt(ui.chapterStr, 10);
-    var v = parseInt(ui.verseStr, 10);
-    if (!book || isNaN(ch) || ch < 1 || ch > book.ch) {
-      showToast(t().invalidChapter.replace('{max}', String(book ? book.ch : 1)));
-      return;
-    }
-    if (isNaN(v) || v < 1 || v > 176) {
-      showToast(t().invalidInput);
-      return;
-    }
-
-    var evalRow = evaluateGuess({ b: ui.selectedBookIdx, c: ch, v: v }, ui.target);
-    ui.guesses.push(evalRow);
-
-    if (ui.guesses.length >= 1) ui.hintsUnlocked.genre = true;
-    if (ui.guesses.length >= 3) ui.hintsUnlocked.century = true;
-    if (ui.guesses.length >= 5) ui.hintsUnlocked.xref = true;
-
-    var isWin = (ui.selectedBookIdx === ui.target.b && ch === ui.target.c && v === ui.target.v);
-    if (isWin) {
-      ui.status = 'won';
-      state.played += 1;
-      state.wins += 1;
-      state.streak += 1;
-      if (state.streak > state.maxStreak) state.maxStreak = state.streak;
-      state.dist[ui.guesses.length - 1] += 1;
-      state.solvedKeys[ui.target.b + ':' + ui.target.c + ':' + ui.target.v] = 1;
-    } else if (ui.guesses.length >= MAX_TRIES) {
-      ui.status = 'lost';
-      state.played += 1;
-      state.streak = 0;
-    }
-
-    if (ui.mode === 'daily') {
-      state.dailyProgress[getUtcDateKey()] = {
-        guesses: ui.guesses,
-        status: ui.status,
-        hintsUnlocked: ui.hintsUnlocked
-      };
-    }
-
-    ui.chapterStr = '';
-    ui.verseStr = '';
-    ui.activeField = 'book';
-    saveState();
-    renderAll();
-  }
-
-  function buildEmojiGrid() {
-    var targetBook = dataset.books[ui.target.b];
-    var header = 'Daily Scripture Quest (' + (ui.mode === 'daily' ? getUtcDateKey() : t().modes[ui.mode]) + ') ' +
-      (ui.status === 'won' ? ui.guesses.length : 'X') + '/' + MAX_TRIES;
-    var rows = ui.guesses.map(function (g) {
-      var bSq = g.bookState === 'exact' ? '\ud83d\udfe9' : g.bookState === 'close' ? '\ud83d\udfe8' : '\u2b1c';
-      var cSq = g.chEval.state === 'exact' ? '\ud83d\udfe9' : (g.chEval.state === 'close' ? '\ud83d\udfe8' : '\u2b1c') + (g.chEval.state === 'exact' ? '' : (g.chEval.arrow === '\u25b2' ? '\u2b06\ufe0f' : '\u2b07\ufe0f'));
-      var vSq = g.vEval.state === 'exact' ? '\ud83d\udfe9' : (g.vEval.state === 'close' ? '\ud83d\udfe8' : '\u2b1c') + (g.vEval.state === 'exact' ? '' : (g.vEval.arrow === '\u25b2' ? '\u2b06\ufe0f' : '\u2b07\ufe0f'));
-      return bSq + ' ' + cSq + ' ' + vSq;
-    });
-    return header + '\n' + rows.join('\n') + '\n(' + targetBook.n + ' ' + ui.target.c + ':' + ui.target.v + ' BSB)';
-  }
-
-  function renderSeasonBanner() {
-    var engine = window.BDA_SEASON_ENGINE;
-    if (!engine) return;
-    var banner = document.getElementById('dsq-season-banner');
-    var select = document.getElementById('dsq-season-select');
-    var active = engine.getActiveSeason(null);
-
-    if (select && !select.options.length) {
-      var optAuto = document.createElement('option');
-      optAuto.value = 'auto';
-      optAuto.textContent = t().seasonAuto;
-      select.appendChild(optAuto);
-      engine.getAllSeasons().forEach(function (s) {
-        var o = document.createElement('option');
-        o.value = s.slug;
-        o.textContent = s.badge;
-        select.appendChild(o);
-      });
-      var optOff = document.createElement('option');
-      optOff.value = 'off';
-      optOff.textContent = 'Season: Off';
-      select.appendChild(optOff);
-    }
-
-    if (!active) {
-      banner.style.opacity = '0.88';
-      document.getElementById('dsq-season-badge').textContent = 'Standard Theme';
-      document.getElementById('dsq-season-verse').textContent = 'Berean Standard Bible (BSB)';
-    } else {
-      banner.style.opacity = '1';
-      document.getElementById('dsq-season-badge').textContent = active.badge;
-      document.getElementById('dsq-season-verse').textContent = active.verse_ref + ' \u2014 ' + active.verse_text;
-    }
-  }
-
-  function renderBooks() {
-    var grid = document.getElementById('dsq-book-grid');
-    if (!grid || !dataset) return;
-    var q = ui.bookSearch.trim().toLowerCase();
-    var filtered = dataset.books.map(function (b, idx) {
-      return { book: b, idx: idx };
-    }).filter(function (item) {
-      if (ui.tmFilter !== 'ALL' && item.book.tm !== ui.tmFilter) return false;
-      if (!q) return true;
-      return item.book.n.toLowerCase().indexOf(q) !== -1 || item.book.d.toLowerCase().indexOf(q) !== -1;
-    });
-
-    grid.innerHTML = filtered.map(function (item) {
-      var isSel = ui.selectedBookIdx === item.idx;
-      return '<button type="button" role="option" aria-selected="' + (isSel ? 'true' : 'false') + '" class="dsq-book-item' + (isSel ? ' selected' : '') + '" data-bidx="' + item.idx + '">' +
-        '<span>' + esc(item.book.n) + '</span>' +
-        '<span class="dsq-book-ch">' + item.book.ch + 'c</span>' +
-      '</button>';
-    }).join('');
-  }
-
-  function renderGrid() {
-    var grid = document.getElementById('dsq-grid');
-    var html = '';
-    for (var r = 0; r < MAX_TRIES; r++) {
-      var g = ui.guesses[r];
-      var isCurrent = (r === ui.guesses.length && ui.status === 'playing');
-      if (g) {
-        html += '<div class="dsq-row">' +
-          '<div class="dsq-tile tile-' + g.bookState + '"><span class="dsq-tile-main">' + esc(g.bookName) + '</span><span class="dsq-tile-sub">' + esc(g.bookSub) + '</span></div>' +
-          '<div class="dsq-tile tile-' + g.chEval.state + '"><span class="dsq-tile-main">' + g.c + ' ' + g.chEval.arrow + '</span><span class="dsq-tile-sub">' + esc(g.chEval.label) + '</span></div>' +
-          '<div class="dsq-tile tile-' + g.vEval.state + '"><span class="dsq-tile-main">' + g.v + ' ' + g.vEval.arrow + '</span><span class="dsq-tile-sub">' + esc(g.vEval.label) + '</span></div>' +
-        '</div>';
-      } else {
-        html += '<div class="dsq-row">' +
-          '<div class="dsq-tile' + (isCurrent ? ' tile-active' : '') + '"><span class="dsq-tile-main">&nbsp;</span></div>' +
-          '<div class="dsq-tile' + (isCurrent ? ' tile-active' : '') + '"><span class="dsq-tile-main">&nbsp;</span></div>' +
-          '<div class="dsq-tile' + (isCurrent ? ' tile-active' : '') + '"><span class="dsq-tile-main">&nbsp;</span></div>' +
-        '</div>';
+      run.sw = 0.18; hp[ny][nx] -= ex.pow;
+      burst(nx * TILE + 22, ny * TILE + 22, stratum(dm).d[1], 7, false);
+      sfx(uw ? 'splash' : 'dig');
+      if (hp[ny][nx] <= 0) {
+        collect(t, ny, nx); grid[ny][nx] = 0; hp[ny][nx] = 0; run.px = nx; run.py = ny;
+        run.sc += 5; run.chg = Math.min(10, run.chg + 1); run.oil = Math.max(0, run.oil - 0.38 * ex.om);
+        if (ny > 1 && grid[ny - 1][nx] === 7 && !wob['b_' + (ny - 1) + '_' + nx]) { wob['b_' + (ny - 1) + '_' + nx] = 0.65; sfx('warn'); }
       }
     }
-    grid.innerHTML = html;
+    run.m = run.py * MPR;
+    if (run.m > run.maxM) run.maxM = run.m;
+    if (run.maxM > st.bestDepth) { st.bestDepth = run.maxM; checkUnlocks(); }
+    var curSt = stratum(run.m);
+    if (run.m > 0 && curSt.id !== run.lastSt) { run.lastSt = curSt.id; banner(curSt.name + ' (' + curSt.min + 'm–' + Math.min(4000, curSt.max) + 'm)', 3000); }
+    if (run.oil <= 0) { run.oil = 65; run.py = run.cp; run.px = 6; run.vy = run.py * TILE; toast('Lamp Oil low — returned safely to Checkpoint!'); }
+    if (run.m >= 3980 && !run.done) victory();
+    save(); hud();
   }
 
-  function renderHints() {
-    var tr = t();
-    var targetBook = dataset.books[ui.target.b];
-    var genreBtn = document.getElementById('hint-genre-btn');
-    var cenBtn = document.getElementById('hint-century-btn');
-    var xrefBtn = document.getElementById('hint-xref-btn');
-    genreBtn.textContent = tr.hintGenre;
-    cenBtn.textContent = tr.hintCentury;
-    xrefBtn.textContent = tr.hintXref;
-    genreBtn.classList.toggle('unlocked', ui.hintsUnlocked.genre);
-    cenBtn.classList.toggle('unlocked', ui.hintsUnlocked.century);
-    xrefBtn.classList.toggle('unlocked', ui.hintsUnlocked.xref);
-
-    var panel = document.getElementById('dsq-hint-panel');
-    var lines = [];
-    if (ui.hintsUnlocked.genre) lines.push('<div><strong>' + esc(tr.hintGenre) + ':</strong> ' + esc(targetBook.tm + ' \u00b7 ' + targetBook.d) + '</div>');
-    if (ui.hintsUnlocked.century) lines.push('<div><strong>' + esc(tr.hintCentury) + ':</strong> ' + esc(targetBook.ce) + '</div>');
-    if (ui.hintsUnlocked.xref) lines.push('<div><strong>' + esc(tr.hintXref) + ':</strong> ' + esc(ui.target.x) + '</div>');
-
-    if (lines.length) {
-      panel.hidden = false;
-      panel.innerHTML = lines.join('');
-    } else {
-      panel.hidden = true;
-      panel.innerHTML = '';
-    }
-  }
-
-  function renderTextsAndControls() {
-    var tr = t();
-    document.getElementById('dsq-app-title').textContent = tr.title;
-    document.getElementById('dsq-app-subtitle').textContent = tr.subtitle;
-    document.getElementById('hdr-book').textContent = tr.book;
-    document.getElementById('hdr-chapter').textContent = tr.chapter;
-    document.getElementById('hdr-verse').textContent = tr.verse;
-    document.getElementById('lbl-book').textContent = tr.book;
-    document.getElementById('lbl-chapter').textContent = tr.chapter;
-    document.getElementById('lbl-verse').textContent = tr.verse;
-    document.getElementById('dsq-book-search').placeholder = tr.filterPlaceholder;
-    document.getElementById('key-submit').textContent = tr.submit;
-    document.getElementById('key-next').textContent = tr.nextField;
-
-    document.querySelectorAll('.dsq-mode-btn').forEach(function (btn) {
-      var m = btn.getAttribute('data-mode');
-      btn.textContent = tr.modes[m] || m;
-      var active = (m === ui.mode);
-      btn.classList.toggle('active', active);
-      btn.setAttribute('aria-selected', active ? 'true' : 'false');
-    });
-
-    var tmButtons = document.querySelectorAll('.dsq-tm-pill');
-    if (tmButtons.length >= 3) {
-      tmButtons[0].textContent = tr.all66;
-      tmButtons[1].textContent = tr.ot39;
-      tmButtons[2].textContent = tr.nt27;
-      tmButtons.forEach(function (b) { b.classList.toggle('active', b.getAttribute('data-tm') === ui.tmFilter); });
-    }
-
-    document.getElementById('val-book').textContent = ui.selectedBookIdx !== null ? dataset.books[ui.selectedBookIdx].n : tr.selectBook;
-    document.getElementById('val-chapter').textContent = ui.chapterStr || '\u2014';
-    document.getElementById('val-verse').textContent = ui.verseStr || '\u2014';
-
-    document.getElementById('field-book-btn').classList.toggle('focused', ui.activeField === 'book');
-    document.getElementById('field-chapter-btn').classList.toggle('focused', ui.activeField === 'chapter');
-    document.getElementById('field-verse-btn').classList.toggle('focused', ui.activeField === 'verse');
-  }
-
-  function renderAll() {
-    if (!dataset || !ui.target) return;
-    var tr = t();
-    renderSeasonBanner();
-    renderTextsAndControls();
-    renderBooks();
-    renderGrid();
-    renderHints();
-
-    document.getElementById('dsq-quest-tag').textContent = ui.mode === 'daily' ? (tr.modes.daily + ' \u00b7 ' + getUtcDateKey()) : tr.modes[ui.mode];
-    document.getElementById('dsq-streak-pill').textContent = tr.streak + ': ' + state.streak;
-    document.getElementById('dsq-verse-text').textContent = '\u201c' + ui.target.t + '\u201d';
-
-    var controlsCard = document.getElementById('dsq-controls-card');
-    var resultBox = document.getElementById('dsq-result-box');
-    if (ui.status === 'playing') {
-      controlsCard.hidden = false;
-      resultBox.hidden = true;
-    } else {
-      controlsCard.hidden = true;
-      resultBox.hidden = false;
-      var targetBook = dataset.books[ui.target.b];
-      document.getElementById('dsq-result-title').textContent = ui.status === 'won' ? tr.won : tr.lost;
-      document.getElementById('dsq-result-detail').textContent =
-        targetBook.n + ' ' + ui.target.c + ':' + ui.target.v + ' (BSB) \u2014 ' + targetBook.d + ' \u00b7 ' + targetBook.ce + ' \u00b7 Cross-Ref: ' + ui.target.x;
-      document.getElementById('dsq-share-btn').textContent = tr.share;
-      document.getElementById('dsq-next-btn').textContent = tr.playNext;
-      document.getElementById('dsq-next-btn').hidden = (ui.mode === 'daily');
-      document.getElementById('dsq-open-stats-btn').textContent = tr.viewStats;
-    }
-  }
-
-  function openModal(kind) {
-    var tr = t();
-    var titleEl = document.getElementById('dsq-modal-title');
-    var bodyEl = document.getElementById('dsq-modal-body');
-    if (kind === 'stats') {
-      titleEl.textContent = tr.statsTitle;
-      var winPct = state.played > 0 ? Math.round((state.wins / state.played) * 100) : 0;
-      var maxDist = Math.max.apply(null, [1].concat(state.dist));
-      var bars = state.dist.map(function (count, idx) {
-        var pct = Math.max(8, Math.round((count / maxDist) * 100));
-        return '<div class="dsq-hist-row"><span>' + (idx + 1) + '</span><div class="dsq-hist-track"><div class="dsq-hist-fill" style="width:' + pct + '%">' + count + '</div></div></div>';
-      }).join('');
-      bodyEl.innerHTML =
-        '<div class="dsq-stats-kpis">' +
-          '<div class="dsq-kpi"><strong>' + state.played + '</strong><span>' + esc(tr.played) + '</span></div>' +
-          '<div class="dsq-kpi"><strong>' + winPct + '%</strong><span>' + esc(tr.winPct) + '</span></div>' +
-          '<div class="dsq-kpi"><strong>' + state.streak + '</strong><span>' + esc(tr.streak) + '</span></div>' +
-          '<div class="dsq-kpi"><strong>' + state.maxStreak + '</strong><span>' + esc(tr.best) + '</span></div>' +
-        '</div>' +
-        '<h3 style="margin:0 0 8px;font-size:14px;">' + esc(tr.dist) + '</h3>' + bars;
-    } else {
-      titleEl.textContent = tr.helpTitle;
-      bodyEl.innerHTML = tr.helpBody.map(function (p) {
-        return '<p style="margin:0 0 10px;font-size:14px;">' + esc(p) + '</p>';
-      }).join('');
-    }
-    document.getElementById('dsq-modal-backdrop').classList.add('open');
-  }
-
-  function closeModal() {
-    document.getElementById('dsq-modal-backdrop').classList.remove('open');
-  }
-
-  function handleKeypad(key) {
-    if (ui.status !== 'playing') return;
-    if (key === 'submit') {
-      submitGuess();
-      return;
-    }
-    if (key === 'next') {
-      ui.activeField = ui.activeField === 'chapter' ? 'verse' : 'chapter';
-      renderTextsAndControls();
-      return;
-    }
-    if (ui.activeField === 'book') {
-      ui.activeField = 'chapter';
-    }
-    if (key === 'back') {
-      if (ui.activeField === 'chapter') ui.chapterStr = ui.chapterStr.slice(0, -1);
-      else ui.verseStr = ui.verseStr.slice(0, -1);
-      renderTextsAndControls();
-      return;
-    }
-    if (/^\d$/.test(key)) {
-      if (ui.activeField === 'chapter' && ui.chapterStr.length < 3) {
-        ui.chapterStr = ui.chapterStr === '0' ? key : ui.chapterStr + key;
-      } else if (ui.activeField === 'verse' && ui.verseStr.length < 3) {
-        ui.verseStr = ui.verseStr === '0' ? key : ui.verseStr + key;
-      }
-      renderTextsAndControls();
-    }
-  }
-
-  function bindEvents() {
-    document.getElementById('dsq-lang-select').value = ui.lang;
-    document.getElementById('dsq-lang-select').addEventListener('change', function (e) {
-      ui.lang = e.target.value;
-      document.documentElement.lang = ui.lang;
-      document.documentElement.dir = (ui.lang === 'he' || ui.lang === 'ar' || ui.lang === 'fa') ? 'rtl' : 'ltr';
-      try { localStorage.setItem('bda_lang_v31', ui.lang); } catch (err) {}
-      renderAll();
-    });
-
-    document.getElementById('dsq-theme-btn').addEventListener('click', function () {
-      var next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
-      document.documentElement.dataset.theme = next;
-      try {
-        localStorage.setItem('bda_theme_v31', next);
-        sessionStorage.setItem('bda_theme_v31', next);
-      } catch (e) {}
-    });
-
-    document.getElementById('dsq-season-select').addEventListener('change', function (e) {
-      if (window.BDA_SEASON_ENGINE) {
-        window.BDA_SEASON_ENGINE.applySeason(e.target.value);
-        renderSeasonBanner();
-      }
-    });
-
-    document.querySelectorAll('.dsq-mode-btn').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        pickTargetForMode(btn.getAttribute('data-mode'), false);
-      });
-    });
-
-    document.getElementById('dsq-book-search').addEventListener('input', function (e) {
-      ui.bookSearch = e.target.value || '';
-      renderBooks();
-    });
-
-    document.querySelectorAll('.dsq-tm-pill').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        ui.tmFilter = btn.getAttribute('data-tm') || 'ALL';
-        renderTextsAndControls();
-        renderBooks();
-      });
-    });
-
-    document.getElementById('dsq-book-grid').addEventListener('click', function (e) {
-      var btn = e.target.closest('.dsq-book-item');
-      if (!btn) return;
-      ui.selectedBookIdx = Number(btn.getAttribute('data-bidx'));
-      ui.activeField = 'chapter';
-      renderTextsAndControls();
-      renderBooks();
-    });
-
-    document.getElementById('field-book-btn').addEventListener('click', function () {
-      ui.activeField = 'book';
-      renderTextsAndControls();
-      document.getElementById('dsq-book-search').focus();
-    });
-    document.getElementById('field-chapter-btn').addEventListener('click', function () {
-      ui.activeField = 'chapter';
-      renderTextsAndControls();
-    });
-    document.getElementById('field-verse-btn').addEventListener('click', function () {
-      ui.activeField = 'verse';
-      renderTextsAndControls();
-    });
-
-    document.getElementById('dsq-keypad').addEventListener('click', function (e) {
-      var btn = e.target.closest('.dsq-key');
-      if (!btn) return;
-      handleKeypad(btn.getAttribute('data-key'));
-    });
-
-    document.querySelectorAll('.dsq-hint-btn').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        var h = btn.getAttribute('data-hint');
-        if (h) {
-          ui.hintsUnlocked[h] = true;
-          renderHints();
+  function updateBoulders(dt) {
+    Object.keys(wob).forEach(function (k) {
+      if (k.indexOf('b_') !== 0) return;
+      wob[k] -= dt;
+      if (wob[k] <= 0) {
+        delete wob[k];
+        var p = k.split('_'), br = Number(p[1]), bc = Number(p[2]);
+        if (grid[br] && grid[br][bc] === 7) {
+          var nr = br;
+          while (nr + 1 < ROWS && grid[nr + 1][bc] === 0) {
+            nr++;
+            if (nr === run.py && bc === run.px) {
+              run.oil = Math.max(8, run.oil - 12); shake = 5; toast('Loose boulder grazed lamp (-12% Oil)');
+              if (bc + 1 < COLS && grid[nr][bc + 1] === 0) run.px = bc + 1;
+              else if (bc - 1 >= 0 && grid[nr][bc - 1] === 0) run.px = bc - 1;
+            }
+          }
+          if (nr !== br) { grid[br][bc] = 0; hp[br][bc] = 0; grid[nr][bc] = 7; hp[nr][bc] = 2; burst(bc * TILE + 22, nr * TILE + 22, '#94a3b8', 8, false); }
         }
-      });
-    });
-
-    document.getElementById('dsq-share-btn').addEventListener('click', function () {
-      var text = buildEmojiGrid();
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(text).then(function () { showToast(t().copied); }).catch(function () { showToast(t().copied); });
-      } else {
-        showToast(t().copied);
       }
     });
+  }
 
-    document.getElementById('dsq-next-btn').addEventListener('click', function () {
-      pickTargetForMode(ui.mode, true);
-    });
+  function normBook(s) { return String(s || '').toLowerCase().replace(/[^a-z0-9]/g, ''); }
+  function lev(a, b) {
+    var m = a.length, n = b.length, dp = [], i, j;
+    for (i = 0; i <= m; i++) dp[i] = [i];
+    for (j = 0; j <= n; j++) dp[0][j] = j;
+    for (i = 1; i <= m; i++) for (j = 1; j <= n; j++) dp[i][j] = a[i - 1] === b[j - 1] ? dp[i - 1][j - 1] : 1 + Math.min(dp[i - 1][j], dp[i][j - 1], dp[i - 1][j - 1]);
+    return dp[m][n];
+  }
+  function matchBook(raw) {
+    var n = normBook(raw); if (!n || !ds) return { idx: -1, exact: false };
+    if (ALIAS[n] !== undefined) return { idx: ALIAS[n], exact: true };
+    for (var i = 0; i < ds.books.length; i++) {
+      var bn = normBook(ds.books[i].n);
+      if (bn === n || (bn.indexOf(n) === 0 && n.length >= 3)) return { idx: i, exact: true };
+    }
+    var bi = -1, bd = 99;
+    for (var j = 0; j < ds.books.length; j++) { var d = lev(n, normBook(ds.books[j].n)); if (d < bd) { bd = d; bi = j; } }
+    return bd <= 2 ? { idx: bi, exact: false } : { idx: -1, exact: false };
+  }
+  function parseRef(str) {
+    var m = String(str || '').trim().match(/^([1-3]?\s*[a-zA-Z\s]+?)\s*(\d+)?(?:\s*[:.\s]\s*(\d+))?$/);
+    if (!m) return { ok: false };
+    var bk = matchBook(m[1]);
+    return bk.idx < 0 ? { ok: false } : { ok: true, idx: bk.idx, exact: bk.exact, name: ds.books[bk.idx].n, c: m[2] ? Number(m[2]) : null, v: m[3] ? Number(m[3]) : null };
+  }
 
-    document.getElementById('dsq-stats-btn').addEventListener('click', function () { openModal('stats'); });
-    document.getElementById('dsq-open-stats-btn').addEventListener('click', function () { openModal('stats'); });
-    document.getElementById('dsq-help-btn').addEventListener('click', function () { openModal('help'); });
-    document.getElementById('dsq-modal-close').addEventListener('click', closeModal);
-    document.getElementById('dsq-modal-backdrop').addEventListener('click', function (e) {
-      if (e.target === e.currentTarget) closeModal();
-    });
+  function makeChips(target) {
+    var rng = rng32(run.seed + run.gIdx * 97 + target.b * 13), opts = [target];
+    var same = ds.verses.filter(function (v) { return (v.b !== target.b || v.c !== target.c || v.v !== target.v) && ds.books[v.b].d === ds.books[target.b].d; });
+    var pool = same.length >= 3 ? same : ds.verses, guard = 0;
+    while (opts.length < 4 && guard++ < 50) { var c = pool[Math.floor(rng() * pool.length)]; if (c && opts.indexOf(c) === -1) opts.push(c); }
+    for (var i = opts.length - 1; i > 0; i--) { var j = Math.floor(rng() * (i + 1)), tmp = opts[i]; opts[i] = opts[j]; opts[j] = tmp; }
+    return opts;
+  }
 
-    document.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape') {
-        closeModal();
+  function openDrill() {
+    if (!ds || !run.deck.length) return;
+    if (run.gIdx >= 7) run.deck.push(ds.verses[Math.floor(Math.random() * ds.verses.length)]);
+    var target = run.deck[run.gIdx % run.deck.length], t = tr(), tb = ds.books[target.b];
+    run.pr = target; run.tm = 25;
+    $('dbd-modal-kicker').textContent = t.gt + ' ' + Math.min(7, run.gIdx + 1) + ' / 7 · ' + t.m[st.mode === 'daily' ? 0 : st.mode === 'christmas' ? 1 : 2];
+    $('dbd-modal-title').textContent = 'Ancient Vault Drill (' + run.m + 'm)';
+    var chips = makeChips(target);
+    $('dbd-modal-body').innerHTML =
+      '<div class="dbd-timer-bar"><div class="dbd-timer-fill" id="dbd-dbar" style="width:100%"></div></div>' +
+      '<div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:8px;color:var(--muted)"><span id="dbd-dclk">' + (st.untimed ? 'Relaxed' : '25s') + '</span><button type="button" class="dbd-secondary-btn" id="dbd-hbtn" style="min-height:34px;padding:4px 10px;font-size:12px">' + esc(t.h) + '</button></div>' +
+      '<div id="dbd-hbox" style="font-size:12px;color:var(--gold);margin-bottom:8px" hidden></div>' +
+      '<blockquote class="dbd-quote">“' + esc(target.t) + '”</blockquote>' +
+      '<form id="dbd-dform" method="post" action="javascript:void(0)"><div class="dbd-form-row"><input type="text" class="dbd-input" id="dbd-dinp" autocomplete="off" placeholder="' + esc(t.ph) + '"><button type="submit" class="dbd-primary-btn">' + esc(t.sub) + '</button></div></form>' +
+      '<div id="dbd-cslot"></div><div style="font-size:12px;color:var(--muted);margin-top:8px">' + esc(t.ch) + '</div>' +
+      '<div class="dbd-chips-grid">' + chips.map(function (ch) { return '<button type="button" class="dbd-chip-btn" data-b="' + ch.b + '" data-c="' + ch.c + '" data-v="' + ch.v + '">' + esc(ds.books[ch.b].n + ' ' + ch.c + ':' + ch.v) + '</button>'; }).join('') + '</div>';
+    $('dbd-modal-backdrop').classList.add('open');
+
+    $('dbd-hbtn').addEventListener('click', function () { var hb = $('dbd-hbox'); hb.hidden = false; hb.textContent = tb.tm + ' · ' + tb.d + ' · ' + tb.ce + ' · XRef: ' + target.x; });
+    $('dbd-dform').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var p = parseRef($('dbd-dinp').value);
+      if (!p.ok) { toast('Try e.g. "John 3:16" or tap a chip'); return; }
+      if (!p.exact) {
+        var gt = p.name + (p.c ? ' ' + p.c + (p.v ? ':' + p.v : '') : '');
+        $('dbd-cslot').innerHTML = '<div class="dbd-confirm-box"><span>' + esc(t.cm) + ' <strong>' + esc(gt) + '</strong>?</span><button type="button" class="dbd-primary-btn" id="dbd-cok" style="min-height:36px;padding:4px 12px">' + esc(t.ok) + '</button></div>';
+        $('dbd-cok').addEventListener('click', function () { scoreDrill(p.idx, p.c, p.v); });
         return;
       }
+      scoreDrill(p.idx, p.c, p.v);
+    });
+    $('dbd-modal-body').querySelectorAll('.dbd-chip-btn').forEach(function (b) {
+      b.addEventListener('click', function () { scoreDrill(Number(b.getAttribute('data-b')), Number(b.getAttribute('data-c')), Number(b.getAttribute('data-v'))); });
+    });
+    clearInterval(run.iv);
+    if (!st.untimed) {
+      run.iv = setInterval(function () {
+        run.tm -= 0.25;
+        if ($('dbd-dbar')) $('dbd-dbar').style.width = clp((run.tm / 25) * 100, 0, 100) + '%';
+        if ($('dbd-dclk')) $('dbd-dclk').textContent = Math.max(0, Math.ceil(run.tm)) + 's';
+        if (run.tm <= 0) { clearInterval(run.iv); scoreDrill(-1, null, null); }
+      }, 250);
+    }
+  }
+
+  function scoreDrill(bIdx, ch, v) {
+    clearInterval(run.iv);
+    var target = run.pr; if (!target) return;
+    run.pr = null; closeModal();
+    var eb = bIdx === target.b, ec = ch === target.c, ev = v === target.v, sd = bIdx >= 0 && ds.books[bIdx].d === ds.books[target.b].d;
+    var tier = RARITIES[4];
+    if (eb && ec && ev && (run.tm >= 15 || st.untimed)) tier = RARITIES[0];
+    else if (eb && ec && ev) tier = RARITIES[1];
+    else if (eb && ch && Math.abs(ch - target.c) <= 3) tier = RARITIES[2];
+    else if (eb || sd) tier = RARITIES[3];
+
+    run.sc += Math.round(tier.pts * (st.exp === 'priscilla' ? 1.25 : 1));
+    run.chg = 0;
+    var ref = ds.books[target.b].n + ' ' + target.c + ':' + target.v;
+    if (run.gIdx < 7) { st.gates[run.gIdx] = { k: tier.key, m: tier.m, r: ref }; run.gIdx++; st.gatesCleared++; }
+    checkUnlocks(); passport();
+    banner(tier.name + ' (+' + tier.m + 'm) · ' + ref, 4000);
+    sfx('drill');
+    run.anim = { s: run.py, e: clp(run.py + Math.round(tier.m / MPR), run.py + 5, ROWS - 1), p: 0, d: st.rm ? 0.25 : 1.05, c: tier.col };
+  }
+
+  function victory() {
+    if (run.done) return;
+    run.done = true; st.bestDepth = 4000;
+    checkUnlocks(); passport(); save(); sfx('relic');
+    banner(tr().vic, 5000);
+    setTimeout(function () { openMenu(true); }, 900);
+  }
+
+  function closeModal() { clearInterval(run.iv); run.pr = null; $('dbd-modal-backdrop').classList.remove('open'); }
+
+  function openMenu(vic) {
+    var t = tr();
+    $('dbd-modal-kicker').textContent = vic ? 'EXPEDITION COMPLETE' : 'BIBLE DOCTRINE ACADEMY';
+    $('dbd-modal-title').textContent = vic ? t.vic : t.mn;
+    $('dbd-modal-body').innerHTML =
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">' +
+        '<button type="button" class="' + (st.mode === 'daily' ? 'dbd-primary-btn' : 'dbd-secondary-btn') + '" data-nm="daily">' + esc(t.m[0]) + '</button>' +
+        '<button type="button" class="' + (st.mode === 'christmas' ? 'dbd-primary-btn' : 'dbd-secondary-btn') + '" data-nm="christmas">' + esc(t.m[1]) + '</button>' +
+        '<button type="button" class="' + (st.mode === 'practice' ? 'dbd-primary-btn' : 'dbd-secondary-btn') + '" data-nm="practice">' + esc(t.m[2]) + '</button>' +
+        '<button type="button" class="dbd-secondary-btn" id="dbd-shbtn">' + esc(t.sh) + '</button>' +
+      '</div>' +
+      '<p style="font-size:12.5px;color:var(--muted);margin:0 0 10px">Dig with Arrow Keys/WASD, tap adjacent tiles, or D-pad. Step on glowing Vault Seals or tap MEGA-DRILL / DIVE for 25s BSB Rarity-Trivia!</p>' +
+      '<h3 style="margin:6px 0 8px;font-size:14px">Archaeological Relics Museum (' + st.relics.length + ' / 18)</h3>' +
+      '<div class="dbd-list-grid">' + RELICS.map(function (rel, i) {
+        var f = st.relics.indexOf(i) !== -1;
+        return '<div class="dbd-card-item' + (f ? ' active' : '') + '"><strong>' + (f ? '🏺 ' + esc(rel[1]) : '❔ Relics #' + (i + 1) + ' (' + rel[0] + 'm)') + '</strong><span style="font-size:12px;color:var(--gold)">' + (f ? esc(rel[2]) : 'Depth ' + rel[0] + 'm') + '</span>' + (f ? '<span style="font-size:11.5px;color:var(--muted)">' + esc(rel[3]) + '</span>' : '') + '</div>';
+      }).join('') + '</div>';
+    $('dbd-modal-body').querySelectorAll('[data-nm]').forEach(function (b) { b.addEventListener('click', function () { closeModal(); startRun(b.getAttribute('data-nm')); }); });
+    $('dbd-shbtn').addEventListener('click', function () {
+      var em = { doctor: '🟨', scholar: '🟪', scribe: '🟦', berean: '🟩', common: '⬜' };
+      var txt = 'Daily Biblical Dig (' + utcKey() + ')\nDepth: ' + run.maxM + 'm/4,000m · Relics: ' + st.relics.length + '/18\nGates: ' + (st.gates.map(function (g) { return em[g.k] || '⬛'; }).join('') || '⛏️') + '\nScore: ' + run.sc;
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(function () { toast(t.co); }).catch(function () { toast(t.co); });
+      else toast(t.co);
+    });
+    $('dbd-modal-backdrop').classList.add('open');
+  }
+
+  function openExplorers() {
+    checkUnlocks();
+    $('dbd-modal-kicker').textContent = 'EXPLORER LOCKER';
+    $('dbd-modal-title').textContent = tr().ex;
+    $('dbd-modal-body').innerHTML = '<div class="dbd-list-grid">' + EXPLORERS.map(function (ex) {
+      var ok = ex.ok(st), act = st.exp === ex.id;
+      return '<div class="dbd-card-item' + (act ? ' active' : '') + '"><strong>' + esc(ex.name) + '</strong><span style="font-size:12px;color:var(--gold)">' + esc(ex.perk) + '</span><span style="font-size:11px;color:var(--muted)">Unlock: ' + esc(ex.unl) + '</span><button type="button" class="' + (act ? 'dbd-primary-btn' : 'dbd-secondary-btn') + '" ' + (ok ? '' : 'disabled') + ' data-eq="' + ex.id + '">' + (act ? 'Equipped ✓' : ok ? 'Equip' : 'Locked') + '</button></div>';
+    }).join('') + '</div>';
+    $('dbd-modal-body').querySelectorAll('[data-eq]').forEach(function (b) { b.addEventListener('click', function () { st.exp = b.getAttribute('data-eq'); save(); openExplorers(); }); });
+    $('dbd-modal-backdrop').classList.add('open');
+  }
+
+  function openSeason() {
+    var seas = window.BDA_SEASON_ENGINE ? window.BDA_SEASON_ENGINE.getAllSeasons() : [];
+    var act = window.BDA_SEASON_ENGINE ? window.BDA_SEASON_ENGINE.getActiveSeason() : null;
+    $('dbd-modal-kicker').textContent = '10-SEASON SURFACE';
+    $('dbd-modal-title').textContent = tr().se;
+    $('dbd-modal-body').innerHTML =
+      '<strong style="font-size:13px;display:block;margin-bottom:6px">Sky Time</strong><div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px">' +
+      ['auto', 'day', 'sunset', 'night'].map(function (sk) { return '<button type="button" class="' + (st.sky === sk ? 'dbd-primary-btn' : 'dbd-secondary-btn') + '" data-sky="' + sk + '">' + (sk === 'auto' ? 'Your time' : sk[0].toUpperCase() + sk.slice(1)) + '</button>'; }).join('') +
+      '</div><strong style="font-size:13px;display:block;margin-bottom:6px">Liturgical Surface (' + (act ? esc(act.badge) : 'Auto') + ')</strong><div style="display:flex;gap:6px;flex-wrap:wrap">' +
+      '<button type="button" class="dbd-secondary-btn" data-seas="auto">Auto</button>' +
+      seas.map(function (s) { return '<button type="button" class="' + (act && act.slug === s.slug ? 'dbd-primary-btn' : 'dbd-secondary-btn') + '" data-seas="' + s.slug + '">' + esc(s.badge) + '</button>'; }).join('') + '</div>';
+    $('dbd-modal-body').querySelectorAll('[data-sky]').forEach(function (b) { b.addEventListener('click', function () { st.sky = b.getAttribute('data-sky'); save(); openSeason(); }); });
+    $('dbd-modal-body').querySelectorAll('[data-seas]').forEach(function (b) { b.addEventListener('click', function () { if (window.BDA_SEASON_ENGINE) window.BDA_SEASON_ENGINE.applySeason(b.getAttribute('data-seas')); openSeason(); }); });
+    $('dbd-modal-backdrop').classList.add('open');
+  }
+
+  function openSettings() {
+    $('dbd-modal-kicker').textContent = 'ACCESSIBILITY & RUN';
+    $('dbd-modal-title').textContent = 'Settings';
+    $('dbd-modal-body').innerHTML = '<div style="display:flex;flex-direction:column;gap:10px">' +
+      '<label style="display:flex;justify-content:space-between;align-items:center"><span>Show Mobile Thumb D-Pad</span><input type="checkbox" id="s-dp" ' + (st.dpad ? 'checked' : '') + '></label>' +
+      '<label style="display:flex;justify-content:space-between;align-items:center"><span>Relaxed Vault Timer (Untimed)</span><input type="checkbox" id="s-ut" ' + (st.untimed ? 'checked' : '') + '></label>' +
+      '<label style="display:flex;justify-content:space-between;align-items:center"><span>Reduced Motion Particles</span><input type="checkbox" id="s-rm" ' + (st.rm ? 'checked' : '') + '></label>' +
+      '<button type="button" class="dbd-primary-btn" id="s-rs">' + esc(tr().nr) + '</button></div>';
+    $('s-dp').addEventListener('change', function (e) { st.dpad = e.target.checked; $('dbd-dpad').classList.toggle('hidden-pad', !st.dpad); save(); });
+    $('s-ut').addEventListener('change', function (e) { st.untimed = e.target.checked; save(); });
+    $('s-rm').addEventListener('change', function (e) { st.rm = e.target.checked; save(); });
+    $('s-rs').addEventListener('click', function () { closeModal(); startRun(); });
+    $('dbd-modal-backdrop').classList.add('open');
+  }
+
+  function buildRuler() {
+    var trk = $('dbd-ruler-track'); if (!trk) return;
+    var h = [0, 700, 1500, 2300, 3200, 4000].map(function (m) { return '<span class="dbd-ruler-tick" style="top:' + (m / 40) + '%">' + m + 'm</span>'; }).join('');
+    h += GATE_M.map(function (gm, i) { return '<span class="dbd-ruler-gate' + (i < run.gIdx ? ' done' : '') + '" style="top:' + (gm / 40) + '%"></span>'; }).join('');
+    trk.innerHTML = h + '<div class="dbd-ruler-you" id="dbd-ruler-you">YOU &#9664; <span id="dbd-ruler-m">' + run.m + 'm</span></div>';
+  }
+
+  function hud() {
+    var t = tr(), s = stratum(run.m);
+    $('dbd-title').textContent = t.t;
+    $('dbd-stratum-lbl').textContent = run.m === 0 ? ('0m ' + t.sf) : s.name;
+    $('lbl-depth').textContent = t.d; $('val-depth').textContent = run.m + 'm';
+    $('lbl-score').textContent = t.sc; $('val-score').textContent = run.sc + ' · 📜' + run.scr + ' · 🏺' + st.relics.length + '/18';
+    $('lbl-oil').textContent = t.o; $('val-oil-bar').style.width = Math.round(run.oil) + '%'; $('val-oil-pct').textContent = Math.round(run.oil) + '%';
+    $('txt-menu').textContent = t.mn; $('txt-explorer').textContent = t.ex; $('txt-season').textContent = t.se;
+    $('btn-sound').textContent = st.sfx ? '🔊' : '🔇';
+    $('dbd-dpad').classList.toggle('hidden-pad', !st.dpad);
+    var gh = '';
+    for (var i = 0; i < 7; i++) {
+      var g = st.gates[i];
+      gh += '<button type="button" class="dbd-gate-pip' + (g ? ' tier-' + g.k : i === run.gIdx ? ' active' : '') + '" data-gp="' + i + '" title="' + t.gt + ' ' + (i + 1) + '">' + (g ? '✓' : (i + 1)) + '</button>';
+    }
+    $('dbd-gates-bar').innerHTML = gh;
+    $('dbd-gates-bar').querySelectorAll('.dbd-gate-pip').forEach(function (p) {
+      p.addEventListener('click', function () {
+        var idx = Number(p.getAttribute('data-gp')), gr = st.gates[idx];
+        if (gr) toast(t.gt + ' ' + (idx + 1) + ': ' + gr.r + ' (+' + gr.m + 'm)');
+        else if (idx === run.gIdx) $('dbd-action-btn').click();
+        else toast(t.gt + ' ' + (idx + 1) + ' @ ' + GATE_M[idx] + 'm');
+      });
+    });
+    if ($('dbd-ruler-you')) { $('dbd-ruler-you').style.top = clp(run.m / 40, 0, 100) + '%'; $('dbd-ruler-m').textContent = run.m + 'm'; }
+    var dive = run.m >= 2300 && run.m < 3200, ab = $('dbd-action-btn');
+    ab.classList.toggle('dive-mode', dive);
+    ab.classList.toggle('ready', run.chg >= 6 || (run.gIdx < 7 && Math.abs(run.m - GATE_M[run.gIdx]) <= 50));
+    $('dbd-action-icon').textContent = dive ? '🤿' : '⚡';
+    $('dbd-action-label').textContent = dive ? t.dv : t.dr;
+    $('dbd-action-sub').textContent = t.gt + ' ' + Math.min(7, run.gIdx + 1) + ' · ' + (run.gIdx < 7 ? GATE_M[run.gIdx] + 'm' : '4,000m');
+  }
+
+  function resize() {
+    var r = $('dbd-stage').getBoundingClientRect();
+    vw = Math.max(300, Math.floor(r.width)); vh = Math.max(260, Math.floor(r.height)); dpr = Math.min(2, window.devicePixelRatio || 1);
+    [wc, gc, fc].forEach(function (cv) { cv.width = Math.floor(vw * dpr); cv.height = Math.floor(vh * dpr); });
+  }
+
+  function tile25D(c, x, y, s, pal, crk) {
+    c.fillStyle = pal[0]; c.fillRect(x, y, s, s);
+    c.fillStyle = pal[1]; c.beginPath(); c.moveTo(x, y); c.lineTo(x + 6, y - 5); c.lineTo(x + s + 6, y - 5); c.lineTo(x + s, y); c.closePath(); c.fill();
+    c.fillStyle = pal[2]; c.beginPath(); c.moveTo(x + s, y); c.lineTo(x + s + 6, y - 5); c.lineTo(x + s + 6, y + s - 5); c.lineTo(x + s, y + s); c.closePath(); c.fill();
+    c.strokeStyle = 'rgba(255,255,255,0.08)'; c.strokeRect(x + 0.5, y + 0.5, s - 1, s - 1);
+    if (crk) { c.strokeStyle = 'rgba(0,0,0,0.65)'; c.lineWidth = 2; c.beginPath(); c.moveTo(x + 8, y + 8); c.lineTo(x + 22, y + 24); c.lineTo(x + s - 7, y + s - 9); c.stroke(); c.lineWidth = 1; }
+  }
+
+  function drawSurface(ox, sy, slug) {
+    var sky = st.sky !== 'auto' ? st.sky : (new Date().getHours() >= 6 && new Date().getHours() < 17 ? 'day' : new Date().getHours() < 20 ? 'sunset' : 'night');
+    var g = wC.createLinearGradient(0, sy - 260, 0, sy);
+    g.addColorStop(0, sky === 'day' ? '#1e40af' : sky === 'sunset' ? '#4c1d95' : '#060c1a');
+    g.addColorStop(1, sky === 'day' ? '#60a5fa' : sky === 'sunset' ? '#ea580c' : '#132444');
+    wC.fillStyle = g; wC.fillRect(0, Math.max(0, sy - 300), vw, 300);
+    if (sky === 'night') { wC.fillStyle = '#e2e8f0'; for (var i = 0; i < 24; i++) wC.fillRect((i * 73) % vw, sy - 210 + ((i * 41) % 150), 2, 2); }
+    else { wC.fillStyle = sky === 'sunset' ? '#fb923c' : '#fde047'; wC.beginPath(); wC.arc(vw * 0.2, sy - 140, 22, 0, Math.PI * 2); wC.fill(); }
+
+    if (slug === 'christmas' || slug === 'epiphany') {
+      var sx = ox + 6.5 * TILE, starY = sy - 145;
+      wC.fillStyle = '#fef08a'; wC.beginPath();
+      for (var p = 0; p < 8; p++) { var a = (p * Math.PI) / 4, rd = p % 2 === 0 ? 18 : 6; if (p === 0) wC.moveTo(sx + Math.cos(a) * rd, starY + Math.sin(a) * rd); else wC.lineTo(sx + Math.cos(a) * rd, starY + Math.sin(a) * rd); }
+      wC.closePath(); wC.fill();
+      var sg = gC.createRadialGradient(sx, starY, 4, sx, starY, 120); sg.addColorStop(0, 'rgba(254,240,138,.7)'); sg.addColorStop(1, 'rgba(254,240,138,0)'); gC.fillStyle = sg; gC.fillRect(sx - 120, starY - 120, 240, 240);
+    }
+
+    var bx = ox + 3.6 * TILE, bw = TILE * 4.2, bh = 74, by = sy - bh;
+    wC.fillStyle = '#1e293b'; wC.fillRect(bx + bw, by + 10, 14, bh - 10);
+    wC.fillStyle = slug === 'easter' ? '#d6cbb8' : '#334155'; wC.fillRect(bx, by, bw, bh);
+    wC.fillStyle = (slug === 'christmas' || slug === 'winter') ? '#f8fafc' : slug === 'easter' ? '#f59e0b' : '#7f1d1d';
+    wC.beginPath(); wC.moveTo(bx - 10, by + 2); wC.lineTo(bx + bw / 2, by - 36); wC.lineTo(bx + bw + 12, by + 2); wC.closePath(); wC.fill();
+    for (var w = 0; w < 3; w++) {
+      var wx = bx + 24 + w * 54, wy = by + 22;
+      wC.fillStyle = slug === 'pentecost' ? '#ef4444' : '#f59e0b'; wC.fillRect(wx, wy, 20, 32);
+      gC.fillStyle = 'rgba(251,191,36,.35)'; gC.beginPath(); gC.arc(wx + 10, wy + 16, 26, 0, Math.PI * 2); gC.fill();
+    }
+    if (slug === 'christmas') {
+      var lc = ['#ef4444', '#22c55e', '#fde047', '#38bdf8'];
+      for (var l = 0; l < 10; l++) { wC.fillStyle = lc[l % 4]; wC.beginPath(); wC.arc(bx + 8 + l * 18, by + 4, 3, 0, Math.PI * 2); wC.fill(); }
+      [ox + 2.2 * TILE, ox + 9.2 * TILE].forEach(function (tx) {
+        wC.fillStyle = '#14532d'; wC.beginPath(); wC.moveTo(tx, sy - 64); wC.lineTo(tx - 20, sy - 6); wC.lineTo(tx + 20, sy - 6); wC.closePath(); wC.fill();
+        wC.fillStyle = '#f8fafc'; wC.beginPath(); wC.moveTo(tx, sy - 64); wC.lineTo(tx - 9, sy - 38); wC.lineTo(tx + 9, sy - 38); wC.closePath(); wC.fill();
+      });
+    } else if (slug === 'easter') {
+      wC.fillStyle = '#94a3b8'; wC.beginPath(); wC.arc(ox + 9.4 * TILE, sy - 24, 18, 0, Math.PI * 2); wC.fill();
+      var eg = gC.createRadialGradient(ox + 9.4 * TILE, sy - 42, 6, ox + 9.4 * TILE, sy - 42, 110);
+      eg.addColorStop(0, 'rgba(253,224,71,.7)'); eg.addColorStop(1, 'rgba(253,224,71,0)'); gC.fillStyle = eg; gC.fillRect(ox + 6 * TILE, sy - 160, 260, 160);
+    } else if (slug === 'pentecost') {
+      for (var fl = 0; fl < 3; fl++) {
+        var fx = bx + 34 + fl * 54, fy = by - 44;
+        gC.fillStyle = 'rgba(249,115,22,.65)'; gC.beginPath(); gC.arc(fx, fy, 16, 0, Math.PI * 2); gC.fill();
+      }
+    }
+    wC.fillStyle = (slug === 'christmas' || slug === 'winter') ? '#f1f5f9' : slug === 'fall' || slug === 'thanksgiving' ? '#b45309' : '#15803d';
+    wC.fillRect(0, sy - 6, vw, 8);
+  }
+
+  function drawPlayer(px, py, sec) {
+    var ex = expObj(), uw = run.m >= 2300, cx = px + 22, cy = py + 22;
+    wC.save(); wC.translate(cx, cy);
+    if (uw) {
+      wC.rotate(run.dir * 0.25 + Math.sin(sec * 5) * 0.08);
+      wC.fillStyle = ex.coat; wC.fillRect(-10, -7, 20, 14);
+      wC.fillStyle = '#e0f2fe'; wC.beginPath(); wC.arc(run.dir * 6, -4, 7, 0, Math.PI * 2); wC.fill();
+      wC.fillStyle = '#0284c7'; wC.fillRect(run.dir * 5, -7, 5, 5);
+    } else {
+      wC.fillStyle = ex.coat; wC.fillRect(-9, -4, 18, 20);
+      wC.fillStyle = '#fde68a'; wC.beginPath(); wC.arc(0, -10, 7, 0, Math.PI * 2); wC.fill();
+      wC.fillStyle = ex.hat; wC.fillRect(-9, -18, 18, 6);
+      var sw = run.sw > 0 ? Math.sin(run.sw * 30) * 0.9 : 0;
+      wC.save(); wC.translate(run.dir * 6, 0); wC.rotate(run.dir * (0.4 + sw));
+      wC.strokeStyle = '#94a3b8'; wC.lineWidth = 3; wC.beginPath(); wC.moveTo(0, 0); wC.lineTo(run.dir * 14, -10); wC.stroke(); wC.restore();
+    }
+    wC.restore();
+    var rad = (130 + (run.oil / 100) * 110) * ex.lm;
+    var lg = gC.createRadialGradient(cx, cy, 10, cx, cy, rad);
+    lg.addColorStop(0, uw ? 'rgba(103,232,249,.55)' : 'rgba(253,224,71,.55)');
+    lg.addColorStop(0.5, uw ? 'rgba(56,189,248,.18)' : 'rgba(245,158,11,.16)');
+    lg.addColorStop(1, 'rgba(0,0,0,0)');
+    gC.fillStyle = lg; gC.beginPath(); gC.arc(cx, cy, rad, 0, Math.PI * 2); gC.fill();
+    gC.fillStyle = uw ? 'rgba(103,232,249,.16)' : 'rgba(253,224,71,.18)';
+    gC.beginPath(); gC.moveTo(cx, cy - 8); gC.lineTo(cx + run.dir * rad * 0.95, cy - 52); gC.lineTo(cx + run.dir * rad * 0.95, cy + 52); gC.closePath(); gC.fill();
+  }
+
+  function frame(ts) {
+    var dt = Math.min(0.05, (ts - lastT) / 1000 || 0.016), sec = ts / 1000; lastT = ts;
+    if (hDir) { hTim -= dt; if (hTim <= 0) { hTim = 0.14; move(hDir === 'left' ? -1 : hDir === 'right' ? 1 : 0, hDir === 'up' ? -1 : hDir === 'down' ? 1 : 0); } }
+    if (run.anim) {
+      var a = run.anim; a.p += dt / a.d;
+      var cr = Math.floor(a.s + (a.e - a.s) * Math.min(1, a.p));
+      for (var r = a.s; r <= cr; r++) if (grid[r] && grid[r][run.px] !== 9 && grid[r][run.px] !== 10) { if (grid[r][run.px] > 0) collect(grid[r][run.px], r, run.px); grid[r][run.px] = 0; hp[r][run.px] = 0; }
+      run.py = cr; run.vy = cr * TILE; run.m = cr * MPR; if (run.m > run.maxM) run.maxM = run.m; shake = 6;
+      burst(run.px * TILE + 22, run.vy + TILE, a.c, 3, true);
+      if (a.p >= 1) {
+        for (var dc = -1; dc <= 1; dc++) { var cc = clp(run.px + dc, 0, COLS - 1); grid[a.e][cc] = 0; hp[a.e][cc] = 0; }
+        run.py = a.e; run.m = a.e * MPR; run.cp = Math.max(run.cp, run.py); run.oil = Math.min(100, run.oil + 25);
+        run.anim = null; shake = 0; if (run.m >= 3980) victory(); hud(); buildRuler();
+      }
+    } else {
+      run.vx += (run.px * TILE - run.vx) * Math.min(1, dt * 16);
+      run.vy += (run.py * TILE - run.vy) * Math.min(1, dt * 16);
+    }
+    if (run.sw > 0) run.sw = Math.max(0, run.sw - dt);
+    if (shake > 0) shake = Math.max(0, shake - dt * 14);
+    updateBoulders(dt);
+    camY += ((run.vy - vh * 0.42) - camY) * Math.min(1, dt * 10);
+
+    [wC, gC, fC].forEach(function (c) { c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, vw, vh); });
+    var sx = shake > 0 ? (Math.random() - 0.5) * shake : 0, sy = shake > 0 ? (Math.random() - 0.5) * shake : 0;
+    var ww = COLS * TILE, ox = Math.floor((vw - ww) / 2) + sx, oy = Math.floor(-camY + sy), stNow = stratum(run.m);
+    var bg = wC.createLinearGradient(0, 0, 0, vh); bg.addColorStop(0, stNow.bg0); bg.addColorStop(1, stNow.bg1);
+    wC.fillStyle = bg; wC.fillRect(0, 0, vw, vh);
+
+    wC.fillStyle = 'rgba(255,255,255,0.035)';
+    for (var p = 0; p < 6; p++) wC.fillRect(ox + (p % 2 === 0 ? 30 : ww - 80), ((p * 180 - camY * 0.3) % (vh + 180)) - 90, 44, 150);
+    wC.fillStyle = 'rgba(0,0,0,0.22)';
+    for (var q = 0; q < 5; q++) { wC.beginPath(); wC.arc(ox + ww * 0.5, ((q * 210 - camY * 0.6) % (vh + 210)) - 105, 120, Math.PI, 0); wC.fill(); }
+
+    var seas = window.BDA_SEASON_ENGINE ? window.BDA_SEASON_ENGINE.getActiveSeason() : null, slug = seas ? seas.slug : 'christmas';
+    if (oy + TILE > -40) drawSurface(ox, oy + TILE, slug);
+
+    var rt = oy + 230 * TILE, rb = oy + 320 * TILE;
+    if (rb > 0 && rt < vh) {
+      gC.fillStyle = 'rgba(56,189,248,0.08)';
+      for (var b = 0; b < 4; b++) { gC.beginPath(); gC.moveTo(ox + b * 140, Math.max(0, rt)); gC.lineTo(ox + b * 140 + 60, Math.max(0, rt)); gC.lineTo(ox + b * 140 + 170, Math.min(vh, rb)); gC.lineTo(ox + b * 140 + 40, Math.min(vh, rb)); gC.closePath(); gC.fill(); }
+      var shY = oy + 268 * TILE;
+      if (shY > -80 && shY < vh + 80) { wC.fillStyle = 'rgba(15,23,42,0.5)'; wC.beginPath(); wC.moveTo(ox + 90, shY); wC.lineTo(ox + 340, shY - 12); wC.lineTo(ox + 300, shY + 34); wC.lineTo(ox + 120, shY + 34); wC.closePath(); wC.fill(); }
+    }
+
+    var r0 = clp(Math.floor((camY - 40) / TILE), 1, ROWS), r1 = clp(Math.ceil((camY + vh + 40) / TILE), 1, ROWS);
+    for (var rr = r0; rr <= r1; rr++) {
+      var bst = stratum(rr * MPR);
+      for (var cc = 0; cc < COLS; cc++) {
+        var t = grid[rr][cc], tx = ox + cc * TILE, ty = oy + rr * TILE;
+        if (t === 0) {
+          wC.fillStyle = 'rgba(0,0,0,0.34)'; wC.fillRect(tx, ty, TILE, TILE);
+          wC.strokeStyle = 'rgba(255,255,255,0.03)'; wC.strokeRect(tx + 0.5, ty + 0.5, TILE - 1, TILE - 1);
+          continue;
+        }
+        if (t <= 3) tile25D(wC, tx, ty, TILE, t === 1 ? bst.d : t === 2 ? bst.r : ['#27272a', '#3f3f46', '#18181b'], hp[rr][cc] < (t === 1 ? 1 : t === 2 ? 2 : 4));
+        else if (t === 4) { tile25D(wC, tx, ty, TILE, bst.d, 0); wC.fillStyle = '#fde047'; wC.beginPath(); wC.moveTo(tx + 22, ty + 10); wC.lineTo(tx + 32, ty + 22); wC.lineTo(tx + 22, ty + 34); wC.lineTo(tx + 12, ty + 22); wC.closePath(); wC.fill(); }
+        else if (t === 5) { tile25D(wC, tx, ty, TILE, bst.d, 0); wC.fillStyle = '#d97706'; wC.fillRect(tx + 14, ty + 12, 16, 22); wC.fillStyle = '#fef3c7'; wC.fillRect(tx + 17, ty + 8, 10, 6); }
+        else if (t === 6) { tile25D(wC, tx, ty, TILE, bst.d, 0); wC.fillStyle = '#fb923c'; wC.beginPath(); wC.arc(tx + 22, ty + 24, 9, 0, Math.PI * 2); wC.fill(); }
+        else if (t === 7) { var wb = wob['b_' + rr + '_' + cc] ? Math.sin(sec * 40) * 3 : 0; tile25D(wC, tx + wb, ty, TILE, ['#52525b', '#71717a', '#27272a'], 0); wC.fillStyle = '#a1a1aa'; wC.beginPath(); wC.arc(tx + wb + 22, ty + 22, 13, 0, Math.PI * 2); wC.fill(); }
+        else if (t === 8) { tile25D(wC, tx, ty, TILE, ['#78350f', '#b45309', '#451a03'], 0); wC.fillStyle = '#fde047'; wC.beginPath(); wC.arc(tx + 22, ty + 22, 10, 0, Math.PI * 2); wC.fill(); var rg = gC.createRadialGradient(tx + 22, ty + 22, 3, tx + 22, ty + 22, 36); rg.addColorStop(0, 'rgba(253,224,71,.7)'); rg.addColorStop(1, 'rgba(253,224,71,0)'); gC.fillStyle = rg; gC.beginPath(); gC.arc(tx + 22, ty + 22, 36, 0, Math.PI * 2); gC.fill(); }
+        else if (t === 9) { var pl = 28 + Math.sin(sec * 4) * 6; wC.fillStyle = '#f59e0b'; wC.beginPath(); wC.arc(tx + 22, ty + 22, 15, 0, Math.PI * 2); wC.fill(); wC.strokeStyle = '#fef08a'; wC.lineWidth = 2; wC.stroke(); wC.lineWidth = 1; var vg = gC.createRadialGradient(tx + 22, ty + 22, 4, tx + 22, ty + 22, pl + 22); vg.addColorStop(0, 'rgba(245,158,11,.85)'); vg.addColorStop(1, 'rgba(245,158,11,0)'); gC.fillStyle = vg; gC.beginPath(); gC.arc(tx + 22, ty + 22, pl + 22, 0, Math.PI * 2); gC.fill(); }
+        else if (t === 10) { wC.fillStyle = '#38bdf8'; wC.fillRect(tx + 12, ty + 8, 20, 32); wC.fillStyle = '#fef08a'; wC.fillRect(tx + 18, ty + 14, 8, 12); }
+      }
+    }
+
+    fish.forEach(function (f) {
+      f.x += f.vx * dt; if (f.x < 0) f.x = ww; if (f.x > ww) f.x = 0;
+      var fy = oy + f.y;
+      if (fy > -20 && fy < vh + 20) { wC.fillStyle = 'hsla(' + f.hue + ',80%,70%,0.75)'; wC.beginPath(); wC.ellipse(ox + f.x, fy, f.sz, f.sz * 0.5, 0, 0, Math.PI * 2); wC.fill(); }
+    });
+
+    drawPlayer(ox + run.vx, oy + run.vy, sec);
+    if (run.anim) { gC.fillStyle = 'rgba(253,224,71,0.55)'; gC.fillRect(ox + run.px * TILE + 8, 0, TILE - 16, oy + run.vy + TILE); }
+
+    if (!st.rm) {
+      while (drops.length < 34) drops.push({ x: Math.random() * vw, y: Math.random() * vh, vy: 24 + Math.random() * 24, sz: 2 + Math.random() * 2.5 });
+      drops.forEach(function (d) {
+        d.y += (run.m >= 2300 ? -d.vy : d.vy) * dt; d.x += Math.sin(sec + d.y * 0.02) * 12 * dt;
+        if (d.y > vh) d.y = 0; if (d.y < 0) d.y = vh;
+        if (run.m >= 2300) { fC.strokeStyle = 'rgba(186,230,253,.55)'; fC.beginPath(); fC.arc(d.x, d.y, d.sz, 0, Math.PI * 2); fC.stroke(); }
+        else if (run.m < 300 && (slug === 'christmas' || slug === 'winter')) { fC.fillStyle = 'rgba(248,250,252,.78)'; fC.beginPath(); fC.arc(d.x, d.y, d.sz, 0, Math.PI * 2); fC.fill(); }
+      });
+      for (var pi = pts.length - 1; pi >= 0; pi--) {
+        var pt = pts[pi]; pt.l -= dt; if (pt.l <= 0) { pts.splice(pi, 1); continue; }
+        pt.vy += 220 * dt; pt.x += pt.vx * dt; pt.y += pt.vy * dt;
+        fC.globalAlpha = clp(pt.l / pt.ml, 0, 1); fC.fillStyle = pt.col; fC.fillRect(ox + pt.x, oy + pt.y, pt.sz, pt.sz);
+      }
+      fC.globalAlpha = 1;
+    }
+    requestAnimationFrame(frame);
+  }
+
+  function bind() {
+    window.addEventListener('resize', resize);
+    $('dbd-lang-select').value = st.lang;
+    $('dbd-lang-select').addEventListener('change', function (e) {
+      st.lang = e.target.value; document.documentElement.lang = st.lang;
+      document.documentElement.dir = (st.lang === 'he' || st.lang === 'ar' || st.lang === 'fa') ? 'rtl' : 'ltr';
+      try { localStorage.setItem('bda_lang_v31', st.lang); } catch (err) {} save(); hud();
+    });
+    $('btn-theme').addEventListener('click', function () {
+      var n = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+      document.documentElement.dataset.theme = n;
+      try { localStorage.setItem('bda_theme_v31', n); sessionStorage.setItem('bda_theme_v31', n); } catch (e) {}
+    });
+    $('btn-sound').addEventListener('click', function () { st.sfx = !st.sfx; save(); hud(); });
+    $('btn-menu').addEventListener('click', function () { openMenu(false); });
+    $('btn-explorer').addEventListener('click', openExplorers);
+    $('btn-season').addEventListener('click', openSeason);
+    $('btn-settings').addEventListener('click', openSettings);
+    $('dbd-modal-close').addEventListener('click', closeModal);
+    $('dbd-modal-backdrop').addEventListener('click', function (e) { if (e.target === e.currentTarget) closeModal(); });
+    $('dbd-action-btn').addEventListener('click', function () {
+      if (run.chg >= 6 || (run.gIdx < 7 && Math.abs(run.m - GATE_M[run.gIdx]) <= 50)) openDrill();
+      else toast('Dig ' + (6 - run.chg) + ' more blocks or reach a Vault Seal!');
+    });
+    document.querySelectorAll('.dbd-pad-btn').forEach(function (b) {
+      var dir = b.getAttribute('data-dir'), go = function (e) { e.preventDefault(); hDir = dir; hTim = 0.22; move(dir === 'left' ? -1 : dir === 'right' ? 1 : 0, dir === 'up' ? -1 : dir === 'down' ? 1 : 0); }, stop = function () { hDir = null; };
+      b.addEventListener('pointerdown', go); b.addEventListener('pointerup', stop); b.addEventListener('pointercancel', stop); b.addEventListener('pointerleave', stop);
+    });
+    wc.addEventListener('pointerdown', function (e) {
+      var r = wc.getBoundingClientRect(), tx = Math.floor((e.clientX - r.left - (vw - COLS * TILE) / 2) / TILE), ty = Math.floor((e.clientY - r.top + camY) / TILE);
+      var dx = tx - run.px, dy = ty - run.py; if (dx === 0 && dy === 0) return;
+      if (Math.abs(dx) >= Math.abs(dy)) move(dx > 0 ? 1 : -1, 0); else move(0, dy > 0 ? 1 : -1);
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') { closeModal(); return; }
       var tag = document.activeElement && document.activeElement.tagName;
       if (tag === 'INPUT' || tag === 'SELECT') return;
-      if (ui.status !== 'playing') return;
-      if (/^[0-9]$/.test(e.key)) {
-        e.preventDefault();
-        handleKeypad(e.key);
-      } else if (e.key === 'Backspace') {
-        e.preventDefault();
-        handleKeypad('back');
-      } else if (e.key === ':' || e.key === '/') {
-        e.preventDefault();
-        ui.activeField = 'verse';
-        renderTextsAndControls();
-      } else if (e.key === 'Enter') {
-        e.preventDefault();
-        submitGuess();
-      }
+      if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') { e.preventDefault(); move(0, -1); }
+      else if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') { e.preventDefault(); move(0, 1); }
+      else if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') { e.preventDefault(); move(-1, 0); }
+      else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') { e.preventDefault(); move(1, 0); }
+      else if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); $('dbd-action-btn').click(); }
     });
   }
 
   function boot() {
-    loadState();
-    bindEvents();
-    fetch('./data/verses-bsb.json')
-      .then(function (r) { return r.json(); })
-      .then(function (data) {
-        dataset = data;
-        var initialMode = 'daily';
-        try {
-          var p = new URLSearchParams(window.location.search);
-          var m = p.get('mode') || p.get('pack');
-          if (m && ['daily', 'christmas', 'resurrection', 'psalms', 'gospels', 'practice'].indexOf(m) !== -1) {
-            initialMode = m;
-          }
-        } catch (e) {}
-        pickTargetForMode(initialMode, false);
-      })
-      .catch(function () {
-        document.getElementById('dsq-verse-text').textContent = 'Unable to load offline BSB dataset.';
-      });
+    wc = $('world-canvas'); gc = $('glow-canvas'); fc = $('fx-canvas');
+    wC = wc.getContext('2d'); gC = gc.getContext('2d'); fC = fc.getContext('2d');
+    load(); resize(); bind();
+    fetch('./data/verses-bsb.json').then(function (r) { return r.json(); }).then(function (d) { ds = d; startRun(); requestAnimationFrame(frame); })
+      .catch(function () { banner('Unable to load offline BSB dataset.', 5000); });
   }
-
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', boot);
-  } else {
-    boot();
-  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 })();
