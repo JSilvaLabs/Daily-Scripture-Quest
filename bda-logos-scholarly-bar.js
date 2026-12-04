@@ -102,6 +102,8 @@
   var searchQuery = '';
   var CATEGORIES = ['ALL', 'Bible Text', 'Biblical Theology', 'Cross-References', 'Hermeneutics'];
   var HAS_FILTERS = !isInApp;
+  var panelRef = null;
+  var openerRef = null;
 
   function esc(s) {
     return String(s || '').replace(/[&<>"']/g, function (c) {
@@ -146,18 +148,16 @@
     var style = document.createElement('style');
     style.id = 'bda-logos-bar-styles';
     style.textContent = [
-      '#bda-logos-wrap{position:fixed;left:12px;bottom:12px;z-index:2147482000;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;direction:ltr;}',
-      '#bda-logos-pill{display:inline-flex;align-items:center;gap:7px;min-height:44px;padding:8px 14px;border-radius:999px;font-size:12.5px;font-weight:700;cursor:pointer;border:1px solid rgba(197,160,89,0.65);background:rgba(13,13,13,0.92);color:#f8fafc;box-shadow:0 8px 20px rgba(0,0,0,0.28);backdrop-filter:blur(6px);}',
-      'html[data-theme="light"] #bda-logos-pill{background:rgba(247,244,235,0.97);color:#0B192C;border-color:#0B192C;box-shadow:0 6px 18px rgba(15,23,42,0.14);}',
-      '#bda-logos-panel{position:fixed;left:12px;bottom:64px;width:min(540px,calc(100vw - 24px));max-height:min(80vh,650px);display:none;flex-direction:column;border-radius:16px;padding:16px 18px;z-index:2147482001;background:#141414;color:#f8fafc;border:1px solid #334155;box-shadow:0 22px 48px rgba(0,0,0,0.52);direction:ltr;}',
-      'html[data-theme="light"] #bda-logos-panel{background:#f7f4eb;color:#0B192C;border-color:#cbd5e1;box-shadow:0 20px 46px rgba(15,23,42,0.22);}',
+      '#bda-logos-wrap{display:none !important;}',
+      '#bda-logos-panel{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(540px,calc(100vw - 24px));max-height:min(82dvh,650px);display:none;flex-direction:column;border-radius:16px;padding:16px 18px;z-index:2147483000;background:#141414;color:#f8fafc;border:1px solid #C5A059;box-shadow:0 24px 60px rgba(0,0,0,0.68);font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;direction:ltr;}',
+      'html[data-theme="light"] #bda-logos-panel{background:#f7f4eb;color:#0B192C;border-color:#0B192C;box-shadow:0 22px 54px rgba(15,23,42,0.28);}',
       '#bda-logos-panel.open{display:flex;}',
       '.bda-lp-hdr{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;padding-bottom:10px;border-bottom:1px solid rgba(148,163,184,0.28);margin-bottom:10px;flex-shrink:0;}',
       '.bda-lp-kicker{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10.5px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#D4AF37;margin-bottom:2px;}',
       'html[data-theme="light"] .bda-lp-kicker{color:#92400E;}',
       '.bda-lp-hdr strong{font-family:Georgia,"Times New Roman",serif;font-size:15.5px;display:block;}',
       '.bda-lp-sub{font-size:11.5px;opacity:0.85;margin:3px 0 0;line-height:1.35;}',
-      '.bda-lp-close{background:none;border:1px solid transparent;border-radius:8px;min-width:44px;min-height:44px;font-size:18px;cursor:pointer;color:inherit;}',
+      '.bda-lp-close{background:none;border:1px solid rgba(148,163,184,0.35);border-radius:8px;min-width:44px;min-height:44px;font-size:18px;cursor:pointer;color:inherit;}',
       '.bda-lp-search-row{margin-bottom:8px;flex-shrink:0;}',
       '.bda-lp-search{width:100%;box-sizing:border-box;min-height:44px;padding:8px 12px;border-radius:8px;border:1px solid rgba(148,163,184,0.45);background:rgba(30,41,59,0.65);color:inherit;font-size:14px;}',
       'html[data-theme="light"] .bda-lp-search{background:#ffffff;border-color:#94a3b8;color:#0f172a;}',
@@ -185,7 +185,7 @@
       '.bda-lp-note{font-size:12px;opacity:0.9;margin:0 0 8px;line-height:1.45;}',
       '.bda-lp-actions{display:flex;justify-content:flex-end;}',
       '.bda-lp-btn{font-size:11.5px;font-weight:700;min-height:36px;padding:6px 12px;border-radius:6px;border:1px solid rgba(148,163,184,0.4);background:transparent;color:inherit;cursor:pointer;}',
-      '#bda-logos-pill:focus-visible,.bda-lp-close:focus-visible,.bda-lp-style:focus-visible,.bda-lp-chip:focus-visible,.bda-lp-copy-all:focus-visible,.bda-lp-btn:focus-visible{outline:2px solid #D4AF37;outline-offset:2px;}',
+      '.bda-lp-close:focus-visible,.bda-lp-style:focus-visible,.bda-lp-chip:focus-visible,.bda-lp-copy-all:focus-visible,.bda-lp-btn:focus-visible{outline:2px solid #D4AF37;outline-offset:2px;}',
       '@media print{#bda-logos-wrap,#bda-logos-panel{display:none !important;}}'
     ].join('');
     document.head.appendChild(style);
@@ -193,6 +193,7 @@
     var wrap = document.createElement('div');
     wrap.id = 'bda-logos-wrap';
     wrap.className = 'no-print';
+    wrap.setAttribute('aria-hidden', 'true');
 
     var pill = document.createElement('button');
     pill.id = 'bda-logos-pill';
@@ -202,7 +203,10 @@
 
     var panel = document.createElement('aside');
     panel.id = 'bda-logos-panel';
+    panel.setAttribute('role', 'dialog');
+    panel.setAttribute('aria-modal', 'true');
     panel.setAttribute('aria-label', 'Sources and Reference Page');
+    panelRef = panel;
 
     panel.innerHTML =
       '<div class="bda-lp-hdr">' +
@@ -274,11 +278,29 @@
       }).join('');
     }
 
-    closeBtn.addEventListener('click', function () {
+    function closePanel() {
       panel.classList.remove('open');
       pill.setAttribute('aria-expanded', 'false');
-      pill.focus();
-    });
+      if (openerRef && openerRef.focus && document.contains(openerRef)) {
+        openerRef.focus();
+      } else {
+        var menuBtn = document.getElementById('btn-menu');
+        if (menuBtn) menuBtn.focus();
+      }
+    }
+
+    window.bdaOpenSourcesPanel = function () {
+      openerRef = document.activeElement;
+      panel.classList.add('open');
+      pill.setAttribute('aria-expanded', 'true');
+      renderControls();
+      renderList();
+      if (searchInput) searchInput.focus();
+      else closeBtn.focus();
+    };
+    window.bdaSourcesCount = ITEMS.length;
+
+    closeBtn.addEventListener('click', closePanel);
     if (searchInput) {
       searchInput.addEventListener('input', function (ev) {
         searchQuery = ev.target.value || '';
@@ -312,18 +334,12 @@
       if (it) copyText(getPlainCite(it), btn);
     });
     pill.addEventListener('click', function () {
-      var isOpen = panel.classList.toggle('open');
-      pill.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
-      if (isOpen) {
-        renderControls();
-        renderList();
-      }
+      if (panel.classList.contains('open')) closePanel();
+      else window.bdaOpenSourcesPanel();
     });
     document.addEventListener('keydown', function (e) {
       if (e.key === 'Escape' && panel.classList.contains('open')) {
-        panel.classList.remove('open');
-        pill.setAttribute('aria-expanded', 'false');
-        pill.focus();
+        closePanel();
       }
     });
 

@@ -1,4 +1,4 @@
-/* global window, document, navigator, fetch, localStorage, sessionStorage, requestAnimationFrame */
+/* global window, document, navigator, fetch, localStorage, sessionStorage, requestAnimationFrame, ResizeObserver */
 (function () {
   'use strict';
 
@@ -54,6 +54,24 @@
     { key: 'common', name: 'Common', m: 100, col: '#94a3b8', pts: 60 }
   ];
 
+  var TILE_POINTS = { 1: 5, 2: 10, 3: 20, 4: 40, 5: 65, 6: 25, 7: 15, 8: 150, 10: 50 };
+  var TILE_COLORS = {
+    1: '#e2c7a8', 2: '#cbd5e1', 3: '#c4b5fd', 4: '#fde047',
+    5: '#93c5fd', 6: '#fb923c', 7: '#fca5a5', 8: '#fde047', 10: '#67e8f9'
+  };
+
+  var TEACH_CAT_META = [
+    { key: 'earth', title: 'Biblical Geography & Context (+5 pts)' },
+    { key: 'rock', title: 'Cornerstone & Foundation (+10 pts)' },
+    { key: 'bedrock', title: 'Covenant & Perseverance (+20 pts)' },
+    { key: 'boulder', title: 'Discernment & Watchfulness (+15 pts)' },
+    { key: 'oil', title: 'Holy Spirit Illumination (+25 pts)' },
+    { key: 'gold', title: 'Wisdom & Kingdom Treasure (+40 pts)' },
+    { key: 'checkpoint', title: 'Sabbath Rest & Selah (+50 pts)' },
+    { key: 'scroll', title: 'Canon & Languages (+65 pts)' },
+    { key: 'relic', title: 'Biblical Archaeology (+150 pts)' }
+  ];
+
   var ALIAS = {
     gen:0,ge:0,genesis:0,ex:1,exo:1,exod:1,exodus:1,lev:2,le:2,num:3,nu:3,deut:4,dt:4,de:4,josh:5,jos:5,judg:6,jdg:6,ruth:7,ru:7,
     '1sam':8,'1sa':8,'2sam':9,'2sa':9,'1kgs':10,'1ki':10,'2kgs':11,'2ki':11,'1chr':12,'1ch':12,'2chr':13,'2ch':13,
@@ -67,20 +85,20 @@
   };
 
   var I18N = {
-    en: { t: 'Daily Biblical Dig', d: 'DEPTH', sc: 'SCORE / SCROLLS', o: 'Lamp Oil', mn: 'Menu', ex: 'Explorer', se: 'Season/Sky', dr: 'MEGA-DRILL', dv: 'DIVE', sf: 'Surface', gt: 'Vault Gate', m: ['Daily UTC Quest', 'Christmas Nativity Pack', 'Unlimited Mode'], h: 'Hint', sub: 'Submit Drill', ph: 'Book Ch:V (e.g. John 3:16)...', ch: 'Or quick-tap scholarly reference:', cm: 'Did you mean', ok: 'Confirm', rf: 'Relic Discovered!', cp: 'Checkpoint! Lamp Oil Refilled', vic: 'Berean Scroll Vault Reached (4,000m)!', sh: 'Share Dig Grid', nr: 'New Excavation', co: 'Dig summary copied!' },
-    es: { t: 'Excavación Bíblica', d: 'PROF.', sc: 'PUNTOS / ROLLOS', o: 'Aceite', mn: 'Menú', ex: 'Explorador', se: 'Estación/Cielo', dr: 'MEGAPRUEBA', dv: 'BUCEAR', sf: 'Superficie', gt: 'Sello', m: ['Misión Diaria UTC', 'Pack Navidad', 'Modo Ilimitado'], h: 'Pista', sub: 'Enviar', ph: 'Libro Cap:V (ej. Juan 3:16)...', ch: 'O toca una referencia:', cm: '¿Quisiste decir', ok: 'Confirmar', rf: '¡Reliquia Hallada!', cp: '¡Punto de Control! Aceite lleno', vic: '¡Bóveda Bereana Alcanzada!', sh: 'Compartir', nr: 'Nueva Excavación', co: '¡Resumen copiado!' },
-    pt: { t: 'Escavação Bíblica', d: 'PROF.', sc: 'PONTOS / ROLOS', o: 'Óleo', mn: 'Menu', ex: 'Explorador', se: 'Estação/Céu', dr: 'MEGABROCA', dv: 'MERGULHAR', sf: 'Superfície', gt: 'Portal', m: ['Missão Diária UTC', 'Pack Natal', 'Modo Ilimitado'], h: 'Dica', sub: 'Enviar', ph: 'Livro Cap:V (ex. João 3:16)...', ch: 'Ou toque na referência:', cm: 'Você quis dizer', ok: 'Confirmar', rf: 'Relíquia Descoberta!', cp: 'Marco! Óleo recarregado', vic: 'Cofre Bereano Alcançado!', sh: 'Compartilhar', nr: 'Nova Escavação', co: 'Resumo copiado!' },
-    fr: { t: 'Fouille Biblique', d: 'PROF.', sc: 'SCORE / ROUL.', o: 'Huile', mn: 'Menu', ex: 'Explorateur', se: 'Saison/Ciel', dr: 'MÉGA-FORAGE', dv: 'PLONGER', sf: 'Surface', gt: 'Sceau', m: ['Quête UTC', 'Pack Noël', 'Mode Illimité'], h: 'Indice', sub: 'Valider', ph: 'Livre Ch:V (ex. Jean 3:16)...', ch: 'Ou touchez une référence :', cm: 'Voulez-vous dire', ok: 'Confirmer', rf: 'Relique Découverte !', cp: 'Palier atteint ! Huile pleine', vic: 'Coffre Béréen atteint !', sh: 'Partager', nr: 'Nouvelle Fouille', co: 'Résumé copié !' },
-    id: { t: 'Gali Alkitab Harian', d: 'DALAM', sc: 'SKOR / GUL.', o: 'Minyak', mn: 'Menu', ex: 'Penjelajah', se: 'Musim/Langit', dr: 'BOR MEGA', dv: 'SELAM', sf: 'Permukaan', gt: 'Gerbang', m: ['Misi Harian UTC', 'Paket Natal', 'Mode Bebas'], h: 'Petunjuk', sub: 'Kirim', ph: 'Kitab Psl:Ay (mis. Yohanes 3:16)...', ch: 'Atau ketuk referensi:', cm: 'Maksud Anda', ok: 'Konfirmasi', rf: 'Relik Ditemukan!', cp: 'Pos Lapisan! Minyak penuh', vic: 'Ruang Berea Tercapai!', sh: 'Bagikan', nr: 'Gali Baru', co: 'Ringkasan disalin!' },
-    tl: { t: 'Hukay sa Kasulatan', d: 'LALIM', sc: 'PUNTOS / BAL.', o: 'Langis', mn: 'Menu', ex: 'Manlalakbay', se: 'Panahon/Langit', dr: 'MEGA-DRILL', dv: 'SISID', sf: 'Ibabaw', gt: 'Tarangkahan', m: ['Araw-araw UTC', 'Pakete ng Pasko', 'Walang Hanggan'], h: 'Pahiwatig', sub: 'Ipasa', ph: 'Aklat Kab:Tal...', ch: 'O pindutin ang talata:', cm: 'Ibig mo bang sabihin', ok: 'Kumpirmahin', rf: 'Relikya Natagpuan!', cp: 'Himpilan! Puno ang langis', vic: 'Naabot ang Berean Vault!', sh: 'Ibahagi', nr: 'Bagong Hukay', co: 'Nakopya ang buod!' },
-    he: { t: 'חפירה מקראית יומית', d: 'עומק', sc: 'ניקוד / מגילות', o: 'שמן', mn: 'תפריט', ex: 'חוקר', se: 'עונה/שמיים', dr: 'מקדח-על', dv: 'צלילה', sf: 'פני השטח', gt: 'שער', m: ['משימה יומית', 'חבילת חג המולד', 'מצב חופשי'], h: 'רמז', sub: 'שלח', ph: 'ספר פרק:פסוק...', ch: 'או בחר מראה מקום:', cm: 'האם התכוונת ל', ok: 'אישור', rf: 'ממצא ארכיאולוגי!', cp: 'תחנת עומק! השמן מולא', vic: 'הגעת לכספת המגילות!', sh: 'שתף', nr: 'חפירה חדשה', co: 'הסיכום הועתק!' },
-    ar: { t: 'التنقيب الكتابي', d: 'العمق', sc: 'النقاط / اللفائف', o: 'زيت', mn: 'القائمة', ex: 'مستكشف', se: 'الموسم/السماء', dr: 'حفر خارق', dv: 'غوص', sf: 'السطح', gt: 'بوابة', m: ['تحدي اليوم', 'حزمة الميلاد', 'وضع مفتوح'], h: 'تلميح', sub: 'إرسال', ph: 'السفر الإصحاح:الآية...', ch: 'أو اختر مرجعًا:', cm: 'هل تقصد', ok: 'تأكيد', rf: 'تم اكتشاف أثر!', cp: 'نقطة حفظ! الزيت ممتلئ', vic: 'بلغت خزينة بيرية!', sh: 'مشاركة', nr: 'تنقيب جديد', co: 'تم نسخ الملخص!' },
-    fa: { t: 'کاوش روزانه کتاب', d: 'عمق', sc: 'امتیاز / طومار', o: 'روغن', mn: 'منو', ex: 'کاوشگر', se: 'فصل/آسمان', dr: 'مته ویژه', dv: 'غوص', sf: 'سطح', gt: 'دروازه', m: ['چالش روزانه', 'بسته میلاد', 'حالت آزاد'], h: 'راهنما', sub: 'ثبت', ph: 'کتاب فصل:آیه...', ch: 'یا لمس مرجع:', cm: 'منظور شما', ok: 'تایید', rf: 'اثر باستانی یافت شد!', cp: 'ایستگاه! روغن پر شد', vic: 'به خزانه بريه رسیدید!', sh: 'اشتراک', nr: 'کاوش جدید', co: 'خلاصه کپی شد!' }
+    en: { t: 'Daily Biblical Dig', d: 'DEPTH', sc: 'SCORE', o: 'OIL', mn: 'Menu', ex: 'Explorer', se: 'Season/Sky', dr: 'MEGA-DRILL', dv: 'DIVE', sf: 'Surface', gt: 'Vault Gate', m: ['Daily UTC Quest', 'Christmas Nativity Pack', 'Unlimited Mode'], h: 'Hint', sub: 'Submit Drill', ph: 'Book Ch:V (e.g. John 3:16)...', ch: 'Or quick-tap scholarly reference:', cm: 'Did you mean', ok: 'Confirm', rf: 'Relic Discovered!', cp: 'Checkpoint! Lamp Oil Refilled', vic: 'Berean Scroll Vault Reached (4,000m)!', sh: 'Share Dig Grid', nr: 'New Excavation', co: 'Dig summary copied!' },
+    es: { t: 'Excavación Bíblica', d: 'PROF.', sc: 'PUNTOS', o: 'ACEITE', mn: 'Menú', ex: 'Explorador', se: 'Estación/Cielo', dr: 'MEGAPRUEBA', dv: 'BUCEAR', sf: 'Superficie', gt: 'Sello', m: ['Misión Diaria UTC', 'Pack Navidad', 'Modo Ilimitado'], h: 'Pista', sub: 'Enviar', ph: 'Libro Cap:V (ej. Juan 3:16)...', ch: 'O toca una referencia:', cm: '¿Quisiste decir', ok: 'Confirmar', rf: '¡Reliquia Hallada!', cp: '¡Punto de Control! Aceite lleno', vic: '¡Bóveda Bereana Alcanzada!', sh: 'Compartir', nr: 'Nueva Excavación', co: '¡Resumen copiado!' },
+    pt: { t: 'Escavação Bíblica', d: 'PROF.', sc: 'PONTOS', o: 'ÓLEO', mn: 'Menu', ex: 'Explorador', se: 'Estação/Céu', dr: 'MEGABROCA', dv: 'MERGULHAR', sf: 'Superfície', gt: 'Portal', m: ['Missão Diária UTC', 'Pack Natal', 'Modo Ilimitado'], h: 'Dica', sub: 'Enviar', ph: 'Livro Cap:V (ex. João 3:16)...', ch: 'Ou toque na referência:', cm: 'Você quis dizer', ok: 'Confirmar', rf: 'Relíquia Descoberta!', cp: 'Marco! Óleo recarregado', vic: 'Cofre Bereano Alcançado!', sh: 'Compartilhar', nr: 'Nova Escavação', co: 'Resumo copiado!' },
+    fr: { t: 'Fouille Biblique', d: 'PROF.', sc: 'SCORE', o: 'HUILE', mn: 'Menu', ex: 'Explorateur', se: 'Saison/Ciel', dr: 'MÉGA-FORAGE', dv: 'PLONGER', sf: 'Surface', gt: 'Sceau', m: ['Quête UTC', 'Pack Noël', 'Mode Illimité'], h: 'Indice', sub: 'Valider', ph: 'Livre Ch:V (ex. Jean 3:16)...', ch: 'Ou touchez une référence :', cm: 'Voulez-vous dire', ok: 'Confirmer', rf: 'Relique Découverte !', cp: 'Palier atteint ! Huile pleine', vic: 'Coffre Béréen atteint !', sh: 'Partager', nr: 'Nouvelle Fouille', co: 'Résumé copié !' },
+    id: { t: 'Gali Alkitab Harian', d: 'DALAM', sc: 'SKOR', o: 'MINYAK', mn: 'Menu', ex: 'Penjelajah', se: 'Musim/Langit', dr: 'BOR MEGA', dv: 'SELAM', sf: 'Permukaan', gt: 'Gerbang', m: ['Misi Harian UTC', 'Paket Natal', 'Mode Bebas'], h: 'Petunjuk', sub: 'Kirim', ph: 'Kitab Psl:Ay (mis. Yohanes 3:16)...', ch: 'Atau ketuk referensi:', cm: 'Maksud Anda', ok: 'Konfirmasi', rf: 'Relik Ditemukan!', cp: 'Pos Lapisan! Minyak penuh', vic: 'Ruang Berea Tercapai!', sh: 'Bagikan', nr: 'Gali Baru', co: 'Ringkasan disalin!' },
+    tl: { t: 'Hukay sa Kasulatan', d: 'LALIM', sc: 'PUNTOS', o: 'LANGIS', mn: 'Menu', ex: 'Manlalakbay', se: 'Panahon/Langit', dr: 'MEGA-DRILL', dv: 'SISID', sf: 'Ibabaw', gt: 'Tarangkahan', m: ['Araw-araw UTC', 'Pakete ng Pasko', 'Walang Hanggan'], h: 'Pahiwatig', sub: 'Ipasa', ph: 'Aklat Kab:Tal...', ch: 'O pindutin ang talata:', cm: 'Ibig mo bang sabihin', ok: 'Kumpirmahin', rf: 'Relikya Natagpuan!', cp: 'Himpilan! Puno ang langis', vic: 'Naabot ang Berean Vault!', sh: 'Ibahagi', nr: 'Bagong Hukay', co: 'Nakopya ang buod!' },
+    he: { t: 'חפירה מקראית יומית', d: 'עומק', sc: 'ניקוד', o: 'שמן', mn: 'תפריט', ex: 'חוקר', se: 'עונה/שמיים', dr: 'מקדח-על', dv: 'צלילה', sf: 'פני השטח', gt: 'שער', m: ['משימה יומית', 'חבילת חג המולד', 'מצב חופשי'], h: 'רמז', sub: 'שלח', ph: 'ספר פרק:פסוק...', ch: 'או בחר מראה מקום:', cm: 'האם התכוונת ל', ok: 'אישור', rf: 'ממצא ארכיאולוגי!', cp: 'תחנת עומק! השמן מולא', vic: 'הגעת לכספת המגילות!', sh: 'שתף', nr: 'חפירה חדשה', co: 'הסיכום הועתק!' },
+    ar: { t: 'التنقيب الكتابي', d: 'العمق', sc: 'النقاط', o: 'زيت', mn: 'القائمة', ex: 'مستكشف', se: 'الموسم/السماء', dr: 'حفر خارق', dv: 'غوص', sf: 'السطح', gt: 'بوابة', m: ['تحدي اليوم', 'حزمة الميلاد', 'وضع مفتوح'], h: 'تلميح', sub: 'إرسال', ph: 'السفر الإصحاح:الآية...', ch: 'أو اختر مرجعًا:', cm: 'هل تقصد', ok: 'تأكيد', rf: 'تم اكتشاف أثر!', cp: 'نقطة حفظ! الزيت ممتلئ', vic: 'بلغت خزينة بيرية!', sh: 'مشاركة', nr: 'تنقيب جديد', co: 'تم نسخ الملخص!' },
+    fa: { t: 'کاوش روزانه کتاب', d: 'عمق', sc: 'امتیاز', o: 'روغن', mn: 'منو', ex: 'کاوشگر', se: 'فصل/آسمان', dr: 'مته ویژه', dv: 'غوص', sf: 'سطح', gt: 'دروازه', m: ['چالش روزانه', 'بسته میلاد', 'حالت آزاد'], h: 'راهنما', sub: 'ثبت', ph: 'کتاب فصل:آیه...', ch: 'یا لمس مرجع:', cm: 'منظور شما', ok: 'تایید', rf: 'اثر باستانی یافت شد!', cp: 'ایستگاه! روغن پر شد', vic: 'به خزانه بريه رسیدید!', sh: 'اشتراک', nr: 'کاوش جدید', co: 'خلاصه کپی شد!' }
   };
 
-  var wc, gc, fc, wC, gC, fC, ds = null, grid = [], hp = [], wob = {}, pts = [], drops = [], fish = [], ac = null;
-  var camY = 0, shake = 0, lastT = 0, vw = 600, vh = 500, dpr = 1, hDir = null, hTim = 0, unlSeen = {};
-  var st = { lang: document.documentElement.lang || 'en', mode: 'daily', sky: 'auto', sfx: true, dpad: true, untimed: false, rm: false, exp: 'berean', bestDepth: 0, totalScrolls: 0, gatesCleared: 0, relics: [], gates: [] };
+  var wc, gc, fc, wC, gC, fC, ds = null, grid = [], hp = [], wob = {}, pts = [], pops = [], drops = [], fish = [], ac = null;
+  var camX = 0, camY = 0, shake = 0, lastT = 0, vw = 600, vh = 500, dpr = 1, hDir = null, hTim = 0, unlSeen = {}, menuTab = 'expedition';
+  var st = { lang: document.documentElement.lang || 'en', mode: 'daily', sky: 'auto', sfx: true, dpad: true, untimed: false, rm: false, exp: 'berean', bestDepth: 0, totalScrolls: 0, gatesCleared: 0, relics: [], gates: [], teachLog: [] };
   var run = { seed: 1, px: 6, py: 0, vx: 264, vy: 0, dir: 1, sw: 0, m: 0, maxM: 0, sc: 0, scr: 0, oil: 100, chg: 0, gIdx: 0, cp: 0, done: false, anim: null, pr: null, tm: 25, iv: null, deck: [], lastSt: '' };
 
   function tr() { return I18N[st.lang] || I18N.en; }
@@ -91,6 +109,12 @@
   function stratum(m) { for (var i = 0; i < STRATA.length; i++) if (m < STRATA[i].max) return STRATA[i]; return STRATA[4]; }
   function hash(s) { for (var h = 2166136261, i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
   function rng32(a) { return function () { var t = a += 0x6D2B79F5; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+  function isInAppMode() { return document.documentElement.getAttribute('data-bda-in-app') === '1'; }
+
+  function getWorldOriginX() {
+    var ww = COLS * TILE;
+    return vw >= ww ? Math.floor((vw - ww) / 2) : Math.floor(-camX);
+  }
 
   function sfx(tp) {
     if (!st.sfx) return;
@@ -113,6 +137,7 @@
     try {
       var raw = localStorage.getItem(SKEY);
       if (raw) { var p = JSON.parse(raw); Object.keys(st).forEach(function (k) { if (p[k] !== undefined) st[k] = p[k]; }); }
+      if (!Array.isArray(st.teachLog)) st.teachLog = [];
       var q = new URLSearchParams(location.search).get('mode') || new URLSearchParams(location.search).get('pack');
       if (q === 'daily' || q === 'christmas' || q === 'practice') st.mode = q;
     } catch (e) {}
@@ -137,6 +162,63 @@
     var el = $('dbd-banner'); if (!el) return;
     el.textContent = msg; el.hidden = false;
     clearTimeout(el._t); el._t = setTimeout(function () { el.hidden = true; }, ms || 3200);
+  }
+
+  function getTeachingsPool(t, r, c) {
+    var lib = window.DBD_TEACHINGS;
+    if (!lib) return [];
+    if (t === 1) return (lib.earth && lib.earth[stratum(r * MPR).id]) || [];
+    if (t === 2) return lib.rock || [];
+    if (t === 3) return lib.bedrock || [];
+    if (t === 4) return lib.gold || [];
+    if (t === 5) return lib.scroll || [];
+    if (t === 6) return lib.oil || [];
+    if (t === 7) return lib.boulder || [];
+    if (t === 8) {
+      var id = wob['rel_' + r + '_' + c];
+      return lib.relic && lib.relic[id] ? [lib.relic[id]] : (lib.relic || []);
+    }
+    if (t === 10) return lib.checkpoint || [];
+    return [];
+  }
+
+  function pickTeaching(t, r, c) {
+    var pool = getTeachingsPool(t, r, c);
+    if (!pool.length) return null;
+    for (var i = 0; i < pool.length; i++) {
+      var idx = (r * 7 + c * 3 + i) % pool.length;
+      if (st.teachLog.indexOf(pool[idx].id) === -1) return pool[idx];
+    }
+    return pool[(r * 13 + c * 5 + run.sc) % pool.length];
+  }
+
+  function getAllTeachingsFlat() {
+    var lib = window.DBD_TEACHINGS, out = [];
+    if (!lib) return out;
+    TEACH_CAT_META.forEach(function (meta) {
+      var items = [];
+      if (meta.key === 'earth' && lib.earth) {
+        Object.keys(lib.earth).forEach(function (sk) { items = items.concat(lib.earth[sk] || []); });
+      } else if (Array.isArray(lib[meta.key])) {
+        items = lib[meta.key];
+      }
+      out.push({ key: meta.key, title: meta.title, items: items });
+    });
+    return out;
+  }
+
+  function showTeachCard(lesson, ptsAwarded) {
+    if (!lesson) return;
+    if (st.teachLog.indexOf(lesson.id) === -1) st.teachLog.push(lesson.id);
+    var card = $('dbd-teach-card'), txt = $('dbd-teach-text');
+    if (!card || !txt) return;
+    txt.innerHTML = '<strong>' + esc(lesson.icon + ' ' + lesson.cat + ' · +' + ptsAwarded) + '</strong> · <span style="color:var(--gold);font-weight:700">' + esc(lesson.ref) + '</span>: ' + esc(lesson.tip);
+    card.hidden = false;
+  }
+
+  function addPop(wx, wy, text, col) {
+    if (pops.length > 24) pops.shift();
+    pops.push({ x: wx, y: wy - 6, text: text, col: col || '#fde047', l: 1.15, ml: 1.15 });
   }
 
   function buildWorld(seed) {
@@ -198,8 +280,11 @@
     var sStr = st.mode === 'daily' ? ('daily-' + utcKey()) : st.mode === 'christmas' ? ('xmas-' + utcKey()) : ('unlim-' + Date.now() + '-' + Math.random());
     var seed = hash(sStr);
     Object.assign(run, { seed: seed, px: 6, py: 0, vx: 6 * TILE, vy: 0, dir: 1, sw: 0, m: 0, maxM: 0, sc: 0, scr: 0, oil: 100, chg: 0, gIdx: 0, cp: 0, done: false, anim: null, pr: null, lastSt: '', deck: buildDeck(seed) });
-    st.gates = []; pts = [];
+    st.gates = []; pts = []; pops = [];
+    var ww = COLS * TILE;
+    camX = vw < ww ? clp(run.vx + TILE / 2 - vw * 0.44, -12, ww - vw + 54) : 0;
     buildWorld(seed); buildRuler(); hud();
+    if ($('dbd-teach-card')) $('dbd-teach-card').hidden = true;
     banner(tr().t + ' — ' + tr().m[st.mode === 'daily' ? 0 : st.mode === 'christmas' ? 1 : 2], 2800);
   }
 
@@ -220,24 +305,53 @@
     });
   }
 
-  function collect(t, r, c) {
+  function collect(t, r, c, quiet) {
+    var basePts = TILE_POINTS[t];
+    if (!basePts) return;
     var wx = c * TILE + 22, wy = r * TILE + 22, mult = st.exp === 'priscilla' ? 1.25 : 1;
-    if (t === 4) { run.sc += Math.round(40 * mult); run.chg = Math.min(10, run.chg + 2); sfx('pick'); burst(wx, wy, '#fde047', 12, true); }
-    else if (t === 5) { run.scr++; st.totalScrolls++; run.sc += Math.round(65 * mult); run.chg = Math.min(10, run.chg + 3); sfx('pick'); burst(wx, wy, '#93c5fd', 14, true); checkUnlocks(); passport(); }
-    else if (t === 6) { run.oil = Math.min(100, run.oil + 35); run.sc += 20; sfx('pick'); burst(wx, wy, '#fb923c', 10, true); }
+    var ptsAwarded = Math.round(basePts * mult);
+    run.sc += ptsAwarded;
+    var lesson = pickTeaching(t, r, c);
+
+    if (t === 4) { run.chg = Math.min(10, run.chg + 2); if (!quiet) sfx('pick'); burst(wx, wy, '#fde047', 12, true); }
+    else if (t === 5) { run.scr++; st.totalScrolls++; run.chg = Math.min(10, run.chg + 3); if (!quiet) sfx('pick'); burst(wx, wy, '#93c5fd', 14, true); checkUnlocks(); passport(); }
+    else if (t === 6) { run.oil = Math.min(100, run.oil + 35); if (!quiet) sfx('pick'); burst(wx, wy, '#fb923c', 10, true); }
     else if (t === 8) {
       var id = wob['rel_' + r + '_' + c];
       if (id !== undefined) {
         if (st.relics.indexOf(id) === -1) st.relics.push(id);
-        run.sc += Math.round(150 * mult); run.chg = Math.min(10, run.chg + 4);
+        run.chg = Math.min(10, run.chg + 4);
         sfx('relic'); burst(wx, wy, '#fde047', 20, true);
         banner(tr().rf + ' ' + RELICS[id][1] + ' (' + RELICS[id][2] + ')', 4200);
         checkUnlocks(); passport();
+      }
+    } else if (t === 10) {
+      if (!quiet) sfx('pick');
+      burst(wx, wy, '#67e8f9', 16, true);
+    }
+
+    if (lesson) {
+      showTeachCard(lesson, ptsAwarded);
+      if (!quiet || t === 8 || t === 5 || t === 4) {
+        addPop(wx, wy, '+' + ptsAwarded + ' · ' + lesson.cat, TILE_COLORS[t]);
+      }
+    } else if (!quiet) {
+      addPop(wx, wy, '+' + ptsAwarded, TILE_COLORS[t]);
+    }
+  }
+
+  function clearGateRowTiles(gateIdx) {
+    if (gateIdx < 0 || gateIdx >= GATE_M.length) return;
+    var gr = Math.floor(GATE_M[gateIdx] / MPR);
+    if (grid[gr]) {
+      for (var c = 0; c < COLS; c++) {
+        if (grid[gr][c] === 9) grid[gr][c] = 0;
       }
     }
   }
 
   function move(dx, dy) {
+    if (dy < 0) return;
     if (run.anim || run.pr || $('dbd-modal-backdrop').classList.contains('open')) return;
     if (dx !== 0) run.dir = dx > 0 ? 1 : -1;
     var nx = clp(run.px + dx, 0, COLS - 1), ny = clp(run.py + dy, 0, ROWS);
@@ -248,6 +362,7 @@
       if (uw) sfx('splash');
       if (t === 10) {
         run.oil = 100; run.cp = ny;
+        if (!wob['cp_' + ny + '_' + nx]) { wob['cp_' + ny + '_' + nx] = true; collect(10, ny, nx, false); }
         if (ny >= ROWS - 1) victory(); else { sfx('pick'); banner(tr().cp, 2800); }
       } else if (t === 9) {
         grid[ny][nx] = 0;
@@ -260,8 +375,8 @@
       burst(nx * TILE + 22, ny * TILE + 22, stratum(dm).d[1], 7, false);
       sfx(uw ? 'splash' : 'dig');
       if (hp[ny][nx] <= 0) {
-        collect(t, ny, nx); grid[ny][nx] = 0; hp[ny][nx] = 0; run.px = nx; run.py = ny;
-        run.sc += 5; run.chg = Math.min(10, run.chg + 1); run.oil = Math.max(0, run.oil - 0.38 * ex.om);
+        collect(t, ny, nx, false); grid[ny][nx] = 0; hp[ny][nx] = 0; run.px = nx; run.py = ny;
+        run.chg = Math.min(10, run.chg + 1); run.oil = Math.max(0, run.oil - 0.38 * ex.om);
         if (ny > 1 && grid[ny - 1][nx] === 7 && !wob['b_' + (ny - 1) + '_' + nx]) { wob['b_' + (ny - 1) + '_' + nx] = 0.65; sfx('warn'); }
       }
     }
@@ -270,7 +385,11 @@
     if (run.maxM > st.bestDepth) { st.bestDepth = run.maxM; checkUnlocks(); }
     var curSt = stratum(run.m);
     if (run.m > 0 && curSt.id !== run.lastSt) { run.lastSt = curSt.id; banner(curSt.name + ' (' + curSt.min + 'm–' + Math.min(4000, curSt.max) + 'm)', 3000); }
-    if (run.oil <= 0) { run.oil = 65; run.py = run.cp; run.px = 6; run.vy = run.py * TILE; toast('Lamp Oil low — returned safely to Checkpoint!'); }
+    if (run.oil <= 0) { run.oil = 65; run.py = run.cp; run.px = 6; run.vy = run.py * TILE; run.m = run.py * MPR; toast('Lamp Oil low — returned safely to Checkpoint!'); }
+    if (run.gIdx < GATE_M.length && run.m >= GATE_M[run.gIdx] && !run.pr && !run.anim && !run.done) {
+      clearGateRowTiles(run.gIdx);
+      openDrill();
+    }
     if (run.m >= 3980 && !run.done) victory();
     save(); hud();
   }
@@ -392,7 +511,7 @@
     run.sc += Math.round(tier.pts * (st.exp === 'priscilla' ? 1.25 : 1));
     run.chg = 0;
     var ref = ds.books[target.b].n + ' ' + target.c + ':' + target.v;
-    if (run.gIdx < 7) { st.gates[run.gIdx] = { k: tier.key, m: tier.m, r: ref }; run.gIdx++; st.gatesCleared++; }
+    if (run.gIdx < 7) { clearGateRowTiles(run.gIdx); st.gates[run.gIdx] = { k: tier.key, m: tier.m, r: ref }; run.gIdx++; st.gatesCleared++; }
     checkUnlocks(); passport();
     banner(tier.name + ' (+' + tier.m + 'm) · ' + ref, 4000);
     sfx('drill');
@@ -404,32 +523,124 @@
     run.done = true; st.bestDepth = 4000;
     checkUnlocks(); passport(); save(); sfx('relic');
     banner(tr().vic, 5000);
-    setTimeout(function () { openMenu(true); }, 900);
+    setTimeout(function () { openMenu(true, 'expedition'); }, 900);
   }
 
   function closeModal() { clearInterval(run.iv); run.pr = null; $('dbd-modal-backdrop').classList.remove('open'); }
 
-  function openMenu(vic) {
-    var t = tr();
+  function renderTeachLogHtml() {
+    var cats = getAllTeachingsFlat();
+    var totalAll = 0;
+    cats.forEach(function (c) { totalAll += c.items.length; });
+    var html = '<p style="font-size:12.5px;color:var(--muted);margin:0 0 10px">Discovered <strong>' + st.teachLog.length + ' / ' + totalAll + '</strong> distinct BSB micro-lessons across all 9 excavation categories.</p>';
+    cats.forEach(function (c) {
+      var found = c.items.filter(function (it) { return st.teachLog.indexOf(it.id) !== -1; });
+      html += '<div class="dbd-teach-cat-card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"><strong>' + esc(c.title) + '</strong><span style="font-size:11.5px;color:var(--gold);font-weight:800">' + found.length + ' / ' + c.items.length + '</span></div>';
+      if (!found.length) {
+        html += '<div style="font-size:11.5px;color:var(--muted)">Dig or collect this tile type to unlock its teachings.</div>';
+      } else {
+        html += found.map(function (it) {
+          return '<div class="dbd-teach-log-item">' + esc(it.icon) + ' <strong style="color:var(--gold)">' + esc(it.ref) + '</strong>: ' + esc(it.tip) + '</div>';
+        }).join('');
+      }
+      html += '</div>';
+    });
+    return html;
+  }
+
+  function openMenu(vic, tab) {
+    if (tab) menuTab = tab;
+    else if (vic) menuTab = 'expedition';
+    var t = tr(), curTheme = document.documentElement.dataset.theme === 'light' ? 'Light' : 'Dark';
+    var srcCount = window.bdaSourcesCount || 5;
     $('dbd-modal-kicker').textContent = vic ? 'EXPEDITION COMPLETE' : 'BIBLE DOCTRINE ACADEMY';
     $('dbd-modal-title').textContent = vic ? t.vic : t.mn;
-    $('dbd-modal-body').innerHTML =
-      '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">' +
-        '<button type="button" class="' + (st.mode === 'daily' ? 'dbd-primary-btn' : 'dbd-secondary-btn') + '" data-nm="daily">' + esc(t.m[0]) + '</button>' +
-        '<button type="button" class="' + (st.mode === 'christmas' ? 'dbd-primary-btn' : 'dbd-secondary-btn') + '" data-nm="christmas">' + esc(t.m[1]) + '</button>' +
-        '<button type="button" class="' + (st.mode === 'practice' ? 'dbd-primary-btn' : 'dbd-secondary-btn') + '" data-nm="practice">' + esc(t.m[2]) + '</button>' +
-        '<button type="button" class="dbd-secondary-btn" id="dbd-shbtn">' + esc(t.sh) + '</button>' +
-      '</div>' +
-      '<p style="font-size:12.5px;color:var(--muted);margin:0 0 10px">Dig with Arrow Keys/WASD, tap adjacent tiles, or D-pad. Step on glowing Vault Seals or tap MEGA-DRILL / DIVE for 25s BSB Rarity-Trivia!</p>' +
-      '<h3 style="margin:6px 0 8px;font-size:14px">Archaeological Relics Museum (' + st.relics.length + ' / 18)</h3>' +
-      '<div class="dbd-list-grid">' + RELICS.map(function (rel, i) {
+
+    var tabsHtml =
+      '<div class="dbd-menu-tabs" role="tablist">' +
+        '<button type="button" class="' + (menuTab === 'expedition' ? 'dbd-primary-btn' : 'dbd-secondary-btn') + '" data-mtab="expedition">⛏️ Expedition &amp; Controls</button>' +
+        '<button type="button" class="' + (menuTab === 'teach' ? 'dbd-primary-btn' : 'dbd-secondary-btn') + '" data-mtab="teach">📖 Field Teaching Log (' + st.teachLog.length + ')</button>' +
+        '<button type="button" class="' + (menuTab === 'relics' ? 'dbd-primary-btn' : 'dbd-secondary-btn') + '" data-mtab="relics">🏺 Relics (' + st.relics.length + '/18)</button>' +
+      '</div>';
+
+    var bodyHtml = '';
+    if (menuTab === 'teach') {
+      bodyHtml = renderTeachLogHtml();
+    } else if (menuTab === 'relics') {
+      bodyHtml = '<div class="dbd-list-grid">' + RELICS.map(function (rel, i) {
         var f = st.relics.indexOf(i) !== -1;
-        return '<div class="dbd-card-item' + (f ? ' active' : '') + '"><strong>' + (f ? '🏺 ' + esc(rel[1]) : '❔ Relics #' + (i + 1) + ' (' + rel[0] + 'm)') + '</strong><span style="font-size:12px;color:var(--gold)">' + (f ? esc(rel[2]) : 'Depth ' + rel[0] + 'm') + '</span>' + (f ? '<span style="font-size:11.5px;color:var(--muted)">' + esc(rel[3]) + '</span>' : '') + '</div>';
+        return '<div class="dbd-card-item' + (f ? ' active' : '') + '"><strong>' + (f ? '🏺 ' + esc(rel[1]) : '❔ Relic #' + (i + 1) + ' (' + rel[0] + 'm)') + '</strong><span style="font-size:12px;color:var(--gold)">' + (f ? esc(rel[2]) : 'Depth ' + rel[0] + 'm') + '</span>' + (f ? '<span style="font-size:11.5px;color:var(--muted)">' + esc(rel[3]) + '</span>' : '') + '</div>';
       }).join('') + '</div>';
-    $('dbd-modal-body').querySelectorAll('[data-nm]').forEach(function (b) { b.addEventListener('click', function () { closeModal(); startRun(b.getAttribute('data-nm')); }); });
-    $('dbd-shbtn').addEventListener('click', function () {
+    } else {
+      bodyHtml =
+        '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">' +
+          '<button type="button" class="' + (st.mode === 'daily' ? 'dbd-primary-btn' : 'dbd-secondary-btn') + '" data-nm="daily">' + esc(t.m[0]) + '</button>' +
+          '<button type="button" class="' + (st.mode === 'christmas' ? 'dbd-primary-btn' : 'dbd-secondary-btn') + '" data-nm="christmas">' + esc(t.m[1]) + '</button>' +
+          '<button type="button" class="' + (st.mode === 'practice' ? 'dbd-primary-btn' : 'dbd-secondary-btn') + '" data-nm="practice">' + esc(t.m[2]) + '</button>' +
+        '</div>' +
+        '<p style="font-size:12px;color:var(--muted);margin:0 0 10px">Dig downward or sideways (Arrow Keys / A-S-D / Tap / 3-button thumb pad). Every block teaches a BSB insight! Crossing Vault Gate depths triggers 25s BSB Rarity-Trivia.</p>' +
+        '<div class="dbd-menu-grid">' +
+          '<button type="button" class="dbd-secondary-btn" id="btn-explorer">🧭 <span id="txt-explorer">' + esc(t.ex) + '</span> (' + esc(expObj().name) + ')</button>' +
+          '<button type="button" class="dbd-secondary-btn" id="btn-season">❄️ <span id="txt-season">' + esc(t.se) + '</span></button>' +
+          '<button type="button" class="dbd-secondary-btn" id="btn-sound">' + (st.sfx ? '🔊 Sound: On' : '🔇 Sound: Off') + '</button>' +
+          '<button type="button" class="dbd-secondary-btn" id="btn-theme">' + (curTheme === 'Dark' ? '🌙 Theme: Dark' : '☀️ Theme: Light') + '</button>' +
+          '<button type="button" class="dbd-secondary-btn" id="btn-sources">📚 Sources (' + srcCount + ')</button>' +
+          '<button type="button" class="dbd-secondary-btn" id="btn-settings">⚙️ Settings</button>' +
+          '<button type="button" class="dbd-secondary-btn" id="dbd-shbtn">📤 ' + esc(t.sh) + '</button>' +
+          '<button type="button" class="dbd-primary-btn" id="dbd-newrun-btn">⛏️ ' + esc(t.nr) + '</button>' +
+        '</div>' +
+        '<label style="display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:13px;font-weight:700;margin-bottom:6px"><span>Language (9 Languages + RTL)</span>' +
+          '<select id="dbd-lang-select" class="dbd-lang-select" aria-label="Language">' +
+            '<option value="en">EN · English</option><option value="es">ES · Español</option><option value="pt">PT · Português</option>' +
+            '<option value="fr">FR · Français</option><option value="id">ID · Indonesia</option><option value="tl">TL · Tagalog</option>' +
+            '<option value="he">HE · עברית</option><option value="ar">AR · العربية</option><option value="fa">FA · فارسی</option>' +
+          '</select>' +
+        '</label>' +
+        (!isInAppMode()
+          ? '<div class="dbd-menu-links">' +
+              '<a href="https://www.bibledoc.academy/" target="_top" rel="noopener noreferrer">✦ Bible Doctrine Academy</a>' +
+              '<a href="https://www.bibledoc.academy/free-tools/" target="_top" rel="noopener noreferrer">Free Tools</a>' +
+              '<a href="https://www.bibledoc.academy/courses/" target="_top" rel="noopener noreferrer">Courses</a>' +
+              '<a href="https://www.bibledoc.academy/myacademy/" target="_top" rel="noopener noreferrer">myACADEMY</a>' +
+            '</div>'
+          : '');
+    }
+
+    $('dbd-modal-body').innerHTML = tabsHtml + bodyHtml;
+    $('dbd-modal-body').querySelectorAll('[data-mtab]').forEach(function (b) {
+      b.addEventListener('click', function () { openMenu(vic, b.getAttribute('data-mtab')); });
+    });
+    $('dbd-modal-body').querySelectorAll('[data-nm]').forEach(function (b) {
+      b.addEventListener('click', function () { closeModal(); startRun(b.getAttribute('data-nm')); });
+    });
+
+    if ($('dbd-lang-select')) {
+      $('dbd-lang-select').value = st.lang;
+      $('dbd-lang-select').addEventListener('change', function (e) {
+        st.lang = e.target.value; document.documentElement.lang = st.lang;
+        document.documentElement.dir = (st.lang === 'he' || st.lang === 'ar' || st.lang === 'fa') ? 'rtl' : 'ltr';
+        try { localStorage.setItem('bda_lang_v31', st.lang); } catch (err) {}
+        save(); hud(); openMenu(vic, 'expedition');
+      });
+    }
+    if ($('btn-explorer')) $('btn-explorer').addEventListener('click', openExplorers);
+    if ($('btn-season')) $('btn-season').addEventListener('click', openSeason);
+    if ($('btn-settings')) $('btn-settings').addEventListener('click', openSettings);
+    if ($('btn-sound')) $('btn-sound').addEventListener('click', function () { st.sfx = !st.sfx; save(); hud(); openMenu(vic, 'expedition'); });
+    if ($('btn-theme')) $('btn-theme').addEventListener('click', function () {
+      var n = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+      document.documentElement.dataset.theme = n;
+      try { localStorage.setItem('bda_theme_v31', n); sessionStorage.setItem('bda_theme_v31', n); } catch (e) {}
+      openMenu(vic, 'expedition');
+    });
+    if ($('btn-sources')) $('btn-sources').addEventListener('click', function () {
+      closeModal();
+      if (typeof window.bdaOpenSourcesPanel === 'function') window.bdaOpenSourcesPanel();
+    });
+    if ($('dbd-newrun-btn')) $('dbd-newrun-btn').addEventListener('click', function () { closeModal(); startRun(); });
+    if ($('dbd-shbtn')) $('dbd-shbtn').addEventListener('click', function () {
       var em = { doctor: '🟨', scholar: '🟪', scribe: '🟦', berean: '🟩', common: '⬜' };
-      var txt = 'Daily Biblical Dig (' + utcKey() + ')\nDepth: ' + run.maxM + 'm/4,000m · Relics: ' + st.relics.length + '/18\nGates: ' + (st.gates.map(function (g) { return em[g.k] || '⬛'; }).join('') || '⛏️') + '\nScore: ' + run.sc;
+      var txt = 'Daily Biblical Dig (' + utcKey() + ')\nDepth: ' + run.maxM + 'm/4,000m · Relics: ' + st.relics.length + '/18 · Lessons: ' + st.teachLog.length + '\nGates: ' + (st.gates.map(function (g) { return em[g.k] || '⬛'; }).join('') || '⛏️') + '\nScore: ' + run.sc;
       if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(function () { toast(t.co); }).catch(function () { toast(t.co); });
       else toast(t.co);
     });
@@ -440,10 +651,13 @@
     checkUnlocks();
     $('dbd-modal-kicker').textContent = 'EXPLORER LOCKER';
     $('dbd-modal-title').textContent = tr().ex;
-    $('dbd-modal-body').innerHTML = '<div class="dbd-list-grid">' + EXPLORERS.map(function (ex) {
+    $('dbd-modal-body').innerHTML =
+      '<div style="margin-bottom:10px"><button type="button" class="dbd-secondary-btn" id="dbd-back-menu">← Back to Menu</button></div>' +
+      '<div class="dbd-list-grid">' + EXPLORERS.map(function (ex) {
       var ok = ex.ok(st), act = st.exp === ex.id;
       return '<div class="dbd-card-item' + (act ? ' active' : '') + '"><strong>' + esc(ex.name) + '</strong><span style="font-size:12px;color:var(--gold)">' + esc(ex.perk) + '</span><span style="font-size:11px;color:var(--muted)">Unlock: ' + esc(ex.unl) + '</span><button type="button" class="' + (act ? 'dbd-primary-btn' : 'dbd-secondary-btn') + '" ' + (ok ? '' : 'disabled') + ' data-eq="' + ex.id + '">' + (act ? 'Equipped ✓' : ok ? 'Equip' : 'Locked') + '</button></div>';
     }).join('') + '</div>';
+    $('dbd-back-menu').addEventListener('click', function () { openMenu(false, 'expedition'); });
     $('dbd-modal-body').querySelectorAll('[data-eq]').forEach(function (b) { b.addEventListener('click', function () { st.exp = b.getAttribute('data-eq'); save(); openExplorers(); }); });
     $('dbd-modal-backdrop').classList.add('open');
   }
@@ -454,11 +668,13 @@
     $('dbd-modal-kicker').textContent = '10-SEASON SURFACE';
     $('dbd-modal-title').textContent = tr().se;
     $('dbd-modal-body').innerHTML =
+      '<div style="margin-bottom:10px"><button type="button" class="dbd-secondary-btn" id="dbd-back-menu">← Back to Menu</button></div>' +
       '<strong style="font-size:13px;display:block;margin-bottom:6px">Sky Time</strong><div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px">' +
       ['auto', 'day', 'sunset', 'night'].map(function (sk) { return '<button type="button" class="' + (st.sky === sk ? 'dbd-primary-btn' : 'dbd-secondary-btn') + '" data-sky="' + sk + '">' + (sk === 'auto' ? 'Your time' : sk[0].toUpperCase() + sk.slice(1)) + '</button>'; }).join('') +
       '</div><strong style="font-size:13px;display:block;margin-bottom:6px">Liturgical Surface (' + (act ? esc(act.badge) : 'Auto') + ')</strong><div style="display:flex;gap:6px;flex-wrap:wrap">' +
       '<button type="button" class="dbd-secondary-btn" data-seas="auto">Auto</button>' +
       seas.map(function (s) { return '<button type="button" class="' + (act && act.slug === s.slug ? 'dbd-primary-btn' : 'dbd-secondary-btn') + '" data-seas="' + s.slug + '">' + esc(s.badge) + '</button>'; }).join('') + '</div>';
+    $('dbd-back-menu').addEventListener('click', function () { openMenu(false, 'expedition'); });
     $('dbd-modal-body').querySelectorAll('[data-sky]').forEach(function (b) { b.addEventListener('click', function () { st.sky = b.getAttribute('data-sky'); save(); openSeason(); }); });
     $('dbd-modal-body').querySelectorAll('[data-seas]').forEach(function (b) { b.addEventListener('click', function () { if (window.BDA_SEASON_ENGINE) window.BDA_SEASON_ENGINE.applySeason(b.getAttribute('data-seas')); openSeason(); }); });
     $('dbd-modal-backdrop').classList.add('open');
@@ -467,11 +683,14 @@
   function openSettings() {
     $('dbd-modal-kicker').textContent = 'ACCESSIBILITY & RUN';
     $('dbd-modal-title').textContent = 'Settings';
-    $('dbd-modal-body').innerHTML = '<div style="display:flex;flex-direction:column;gap:10px">' +
-      '<label style="display:flex;justify-content:space-between;align-items:center"><span>Show Mobile Thumb D-Pad</span><input type="checkbox" id="s-dp" ' + (st.dpad ? 'checked' : '') + '></label>' +
+    $('dbd-modal-body').innerHTML =
+      '<div style="margin-bottom:10px"><button type="button" class="dbd-secondary-btn" id="dbd-back-menu">← Back to Menu</button></div>' +
+      '<div style="display:flex;flex-direction:column;gap:10px">' +
+      '<label style="display:flex;justify-content:space-between;align-items:center"><span>Show Mobile Thumb Pad (◀ ▼ ▶)</span><input type="checkbox" id="s-dp" ' + (st.dpad ? 'checked' : '') + '></label>' +
       '<label style="display:flex;justify-content:space-between;align-items:center"><span>Relaxed Vault Timer (Untimed)</span><input type="checkbox" id="s-ut" ' + (st.untimed ? 'checked' : '') + '></label>' +
       '<label style="display:flex;justify-content:space-between;align-items:center"><span>Reduced Motion Particles</span><input type="checkbox" id="s-rm" ' + (st.rm ? 'checked' : '') + '></label>' +
       '<button type="button" class="dbd-primary-btn" id="s-rs">' + esc(tr().nr) + '</button></div>';
+    $('dbd-back-menu').addEventListener('click', function () { openMenu(false, 'expedition'); });
     $('s-dp').addEventListener('change', function (e) { st.dpad = e.target.checked; $('dbd-dpad').classList.toggle('hidden-pad', !st.dpad); save(); });
     $('s-ut').addEventListener('change', function (e) { st.untimed = e.target.checked; save(); });
     $('s-rm').addEventListener('change', function (e) { st.rm = e.target.checked; save(); });
@@ -486,43 +705,91 @@
     trk.innerHTML = h + '<div class="dbd-ruler-you" id="dbd-ruler-you">YOU &#9664; <span id="dbd-ruler-m">' + run.m + 'm</span></div>';
   }
 
+  function syncFullscreenUi() {
+    var btn = $('btn-fullscreen');
+    if (!btn) return;
+    var isFs = Boolean(document.fullscreenElement || document.webkitFullscreenElement || document.documentElement.getAttribute('data-bda-fullscreen') === '1');
+    btn.setAttribute('aria-pressed', isFs ? 'true' : 'false');
+    btn.textContent = isFs ? '✕' : '⛶';
+    btn.title = isFs ? 'Exit Fullscreen (F)' : 'Fullscreen (F)';
+  }
+
+  function toggleFullscreen() {
+    var root = document.documentElement;
+    var nativeFs = document.fullscreenElement || document.webkitFullscreenElement;
+    if (nativeFs) {
+      root.removeAttribute('data-bda-fullscreen');
+      try {
+        if (document.exitFullscreen) document.exitFullscreen().catch(function () {});
+        else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+      } catch (e) {}
+    } else if (root.getAttribute('data-bda-fullscreen') === '1') {
+      root.removeAttribute('data-bda-fullscreen');
+    } else {
+      root.setAttribute('data-bda-fullscreen', '1');
+      try {
+        if (root.requestFullscreen) root.requestFullscreen().catch(function () {});
+        else if (root.webkitRequestFullscreen) root.webkitRequestFullscreen();
+      } catch (e) {}
+    }
+    try {
+      if (window.parent && window.parent !== window) {
+        window.parent.postMessage({ type: 'BDA_TOGGLE_FULLSCREEN', app: 'daily-scripture-quest' }, '*');
+      }
+    } catch (e) {}
+    syncFullscreenUi();
+    resize();
+  }
+
   function hud() {
     var t = tr(), s = stratum(run.m);
-    $('dbd-title').textContent = t.t;
-    $('dbd-stratum-lbl').textContent = run.m === 0 ? ('0m ' + t.sf) : s.name;
-    $('lbl-depth').textContent = t.d; $('val-depth').textContent = run.m + 'm';
-    $('lbl-score').textContent = t.sc; $('val-score').textContent = run.sc + ' · 📜' + run.scr + ' · 🏺' + st.relics.length + '/18';
-    $('lbl-oil').textContent = t.o; $('val-oil-bar').style.width = Math.round(run.oil) + '%'; $('val-oil-pct').textContent = Math.round(run.oil) + '%';
-    $('txt-menu').textContent = t.mn; $('txt-explorer').textContent = t.ex; $('txt-season').textContent = t.se;
-    $('btn-sound').textContent = st.sfx ? '🔊' : '🔇';
-    $('dbd-dpad').classList.toggle('hidden-pad', !st.dpad);
+    if ($('dbd-title')) $('dbd-title').textContent = t.t;
+    if ($('dbd-stratum-lbl')) $('dbd-stratum-lbl').textContent = run.m === 0 ? ('0m ' + t.sf) : s.name;
+    if ($('lbl-depth')) $('lbl-depth').textContent = t.d;
+    if ($('val-depth')) $('val-depth').textContent = run.m + 'm';
+    if ($('lbl-score')) $('lbl-score').textContent = t.sc;
+    if ($('val-score')) $('val-score').textContent = run.sc + ' · 📜' + run.scr;
+    if ($('lbl-oil')) $('lbl-oil').textContent = t.o;
+    if ($('val-oil-bar')) $('val-oil-bar').style.width = Math.round(run.oil) + '%';
+    if ($('val-oil-pct')) $('val-oil-pct').textContent = Math.round(run.oil) + '%';
+    if ($('txt-menu')) $('txt-menu').textContent = t.mn;
+    if ($('dbd-dpad')) $('dbd-dpad').classList.toggle('hidden-pad', !st.dpad);
     var gh = '';
     for (var i = 0; i < 7; i++) {
       var g = st.gates[i];
       gh += '<button type="button" class="dbd-gate-pip' + (g ? ' tier-' + g.k : i === run.gIdx ? ' active' : '') + '" data-gp="' + i + '" title="' + t.gt + ' ' + (i + 1) + '">' + (g ? '✓' : (i + 1)) + '</button>';
     }
-    $('dbd-gates-bar').innerHTML = gh;
-    $('dbd-gates-bar').querySelectorAll('.dbd-gate-pip').forEach(function (p) {
-      p.addEventListener('click', function () {
-        var idx = Number(p.getAttribute('data-gp')), gr = st.gates[idx];
-        if (gr) toast(t.gt + ' ' + (idx + 1) + ': ' + gr.r + ' (+' + gr.m + 'm)');
-        else if (idx === run.gIdx) $('dbd-action-btn').click();
-        else toast(t.gt + ' ' + (idx + 1) + ' @ ' + GATE_M[idx] + 'm');
+    if ($('dbd-gates-bar')) {
+      $('dbd-gates-bar').innerHTML = gh;
+      $('dbd-gates-bar').querySelectorAll('.dbd-gate-pip').forEach(function (p) {
+        p.addEventListener('click', function () {
+          var idx = Number(p.getAttribute('data-gp')), gr = st.gates[idx];
+          if (gr) toast(t.gt + ' ' + (idx + 1) + ': ' + gr.r + ' (+' + gr.m + 'm)');
+          else if (idx === run.gIdx) $('dbd-action-btn').click();
+          else toast(t.gt + ' ' + (idx + 1) + ' @ ' + GATE_M[idx] + 'm');
+        });
       });
-    });
+    }
     if ($('dbd-ruler-you')) { $('dbd-ruler-you').style.top = clp(run.m / 40, 0, 100) + '%'; $('dbd-ruler-m').textContent = run.m + 'm'; }
     var dive = run.m >= 2300 && run.m < 3200, ab = $('dbd-action-btn');
-    ab.classList.toggle('dive-mode', dive);
-    ab.classList.toggle('ready', run.chg >= 6 || (run.gIdx < 7 && Math.abs(run.m - GATE_M[run.gIdx]) <= 50));
-    $('dbd-action-icon').textContent = dive ? '🤿' : '⚡';
-    $('dbd-action-label').textContent = dive ? t.dv : t.dr;
-    $('dbd-action-sub').textContent = t.gt + ' ' + Math.min(7, run.gIdx + 1) + ' · ' + (run.gIdx < 7 ? GATE_M[run.gIdx] + 'm' : '4,000m');
+    if (ab) {
+      ab.classList.toggle('dive-mode', dive);
+      ab.classList.toggle('ready', run.chg >= 6 || (run.gIdx < 7 && Math.abs(run.m - GATE_M[run.gIdx]) <= 50));
+      $('dbd-action-icon').textContent = dive ? '🤿' : '⚡';
+      $('dbd-action-label').textContent = dive ? t.dv : t.dr;
+      $('dbd-action-sub').textContent = t.gt + ' ' + Math.min(7, run.gIdx + 1) + ' · ' + (run.gIdx < 7 ? GATE_M[run.gIdx] + 'm' : '4,000m');
+    }
+    syncFullscreenUi();
   }
 
   function resize() {
-    var r = $('dbd-stage').getBoundingClientRect();
+    var stg = $('dbd-stage'); if (!stg) return;
+    var r = stg.getBoundingClientRect();
     vw = Math.max(300, Math.floor(r.width)); vh = Math.max(260, Math.floor(r.height)); dpr = Math.min(2, window.devicePixelRatio || 1);
     [wc, gc, fc].forEach(function (cv) { cv.width = Math.floor(vw * dpr); cv.height = Math.floor(vh * dpr); });
+    var ww = COLS * TILE;
+    if (vw < ww) camX = clp(run.vx + TILE / 2 - vw * 0.44, -12, ww - vw + 54);
+    else camX = 0;
   }
 
   function tile25D(c, x, y, s, pal, crk) {
@@ -610,17 +877,20 @@
 
   function frame(ts) {
     var dt = Math.min(0.05, (ts - lastT) / 1000 || 0.016), sec = ts / 1000; lastT = ts;
-    if (hDir) { hTim -= dt; if (hTim <= 0) { hTim = 0.14; move(hDir === 'left' ? -1 : hDir === 'right' ? 1 : 0, hDir === 'up' ? -1 : hDir === 'down' ? 1 : 0); } }
+    if (hDir && (hDir === 'left' || hDir === 'right' || hDir === 'down')) {
+      hTim -= dt;
+      if (hTim <= 0) { hTim = 0.14; move(hDir === 'left' ? -1 : hDir === 'right' ? 1 : 0, hDir === 'down' ? 1 : 0); }
+    }
     if (run.anim) {
       var a = run.anim; a.p += dt / a.d;
       var cr = Math.floor(a.s + (a.e - a.s) * Math.min(1, a.p));
-      for (var r = a.s; r <= cr; r++) if (grid[r] && grid[r][run.px] !== 9 && grid[r][run.px] !== 10) { if (grid[r][run.px] > 0) collect(grid[r][run.px], r, run.px); grid[r][run.px] = 0; hp[r][run.px] = 0; }
+      for (var r = a.s; r <= cr; r++) if (grid[r] && grid[r][run.px] !== 9 && grid[r][run.px] !== 10) { if (grid[r][run.px] > 0) collect(grid[r][run.px], r, run.px, true); grid[r][run.px] = 0; hp[r][run.px] = 0; }
       run.py = cr; run.vy = cr * TILE; run.m = cr * MPR; if (run.m > run.maxM) run.maxM = run.m; shake = 6;
       burst(run.px * TILE + 22, run.vy + TILE, a.c, 3, true);
       if (a.p >= 1) {
         for (var dc = -1; dc <= 1; dc++) { var cc = clp(run.px + dc, 0, COLS - 1); grid[a.e][cc] = 0; hp[a.e][cc] = 0; }
         run.py = a.e; run.m = a.e * MPR; run.cp = Math.max(run.cp, run.py); run.oil = Math.min(100, run.oil + 25);
-        run.anim = null; shake = 0; if (run.m >= 3980) victory(); hud(); buildRuler();
+        run.anim = null; shake = 0; if (run.m >= 3980) victory(); save(); hud(); buildRuler();
       }
     } else {
       run.vx += (run.px * TILE - run.vx) * Math.min(1, dt * 16);
@@ -629,11 +899,19 @@
     if (run.sw > 0) run.sw = Math.max(0, run.sw - dt);
     if (shake > 0) shake = Math.max(0, shake - dt * 14);
     updateBoulders(dt);
+
+    var ww = COLS * TILE;
+    if (vw < ww) {
+      var targetCamX = clp(run.vx + TILE / 2 - vw * 0.44, -12, ww - vw + 54);
+      camX += (targetCamX - camX) * Math.min(1, dt * 10);
+    } else {
+      camX = 0;
+    }
     camY += ((run.vy - vh * 0.42) - camY) * Math.min(1, dt * 10);
 
     [wC, gC, fC].forEach(function (c) { c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, vw, vh); });
     var sx = shake > 0 ? (Math.random() - 0.5) * shake : 0, sy = shake > 0 ? (Math.random() - 0.5) * shake : 0;
-    var ww = COLS * TILE, ox = Math.floor((vw - ww) / 2) + sx, oy = Math.floor(-camY + sy), stNow = stratum(run.m);
+    var ox = getWorldOriginX() + sx, oy = Math.floor(-camY + sy), stNow = stratum(run.m);
     var bg = wC.createLinearGradient(0, 0, 0, vh); bg.addColorStop(0, stNow.bg0); bg.addColorStop(1, stNow.bg1);
     wC.fillStyle = bg; wC.fillRect(0, 0, vw, vh);
 
@@ -696,53 +974,102 @@
         pt.vy += 220 * dt; pt.x += pt.vx * dt; pt.y += pt.vy * dt;
         fC.globalAlpha = clp(pt.l / pt.ml, 0, 1); fC.fillStyle = pt.col; fC.fillRect(ox + pt.x, oy + pt.y, pt.sz, pt.sz);
       }
-      fC.globalAlpha = 1;
     }
+
+    if (pops.length) {
+      fC.font = '800 12px Inter, sans-serif';
+      fC.textAlign = 'center';
+      for (var ppi = pops.length - 1; ppi >= 0; ppi--) {
+        var pop = pops[ppi]; pop.l -= dt;
+        if (pop.l <= 0) { pops.splice(ppi, 1); continue; }
+        if (!st.rm) pop.y -= 28 * dt;
+        fC.globalAlpha = clp(pop.l / pop.ml, 0, 1);
+        fC.strokeStyle = 'rgba(0,0,0,0.88)'; fC.lineWidth = 3;
+        fC.strokeText(pop.text, ox + pop.x, oy + pop.y);
+        fC.fillStyle = pop.col;
+        fC.fillText(pop.text, ox + pop.x, oy + pop.y);
+      }
+      fC.lineWidth = 1;
+    }
+    fC.globalAlpha = 1;
     requestAnimationFrame(frame);
   }
 
   function bind() {
     window.addEventListener('resize', resize);
-    $('dbd-lang-select').value = st.lang;
-    $('dbd-lang-select').addEventListener('change', function (e) {
-      st.lang = e.target.value; document.documentElement.lang = st.lang;
-      document.documentElement.dir = (st.lang === 'he' || st.lang === 'ar' || st.lang === 'fa') ? 'rtl' : 'ltr';
-      try { localStorage.setItem('bda_lang_v31', st.lang); } catch (err) {} save(); hud();
-    });
-    $('btn-theme').addEventListener('click', function () {
-      var n = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
-      document.documentElement.dataset.theme = n;
-      try { localStorage.setItem('bda_theme_v31', n); sessionStorage.setItem('bda_theme_v31', n); } catch (e) {}
-    });
-    $('btn-sound').addEventListener('click', function () { st.sfx = !st.sfx; save(); hud(); });
-    $('btn-menu').addEventListener('click', function () { openMenu(false); });
-    $('btn-explorer').addEventListener('click', openExplorers);
-    $('btn-season').addEventListener('click', openSeason);
-    $('btn-settings').addEventListener('click', openSettings);
-    $('dbd-modal-close').addEventListener('click', closeModal);
-    $('dbd-modal-backdrop').addEventListener('click', function (e) { if (e.target === e.currentTarget) closeModal(); });
+    window.addEventListener('orientationchange', resize);
+    document.addEventListener('fullscreenchange', function () { syncFullscreenUi(); resize(); });
+    document.addEventListener('webkitfullscreenchange', function () { syncFullscreenUi(); resize(); });
+    if (typeof ResizeObserver !== 'undefined' && $('dbd-stage')) {
+      new ResizeObserver(resize).observe($('dbd-stage'));
+    }
+
+    if ($('btn-fullscreen')) $('btn-fullscreen').addEventListener('click', toggleFullscreen);
+    if ($('btn-menu')) $('btn-menu').addEventListener('click', function () { openMenu(false, 'expedition'); });
+    if ($('dbd-modal-close')) $('dbd-modal-close').addEventListener('click', closeModal);
+    if ($('dbd-modal-backdrop')) $('dbd-modal-backdrop').addEventListener('click', function (e) { if (e.target === e.currentTarget) closeModal(); });
+
+    if ($('dbd-teach-toggle')) {
+      $('dbd-teach-toggle').addEventListener('click', function (e) {
+        e.stopPropagation();
+        var card = $('dbd-teach-card');
+        if (!card) return;
+        var coll = card.classList.toggle('collapsed');
+        $('dbd-teach-toggle').textContent = coll ? '▾' : '▴';
+        $('dbd-teach-toggle').setAttribute('aria-expanded', coll ? 'false' : 'true');
+      });
+    }
+    if ($('dbd-teach-card')) {
+      $('dbd-teach-card').addEventListener('click', function () { openMenu(false, 'teach'); });
+      $('dbd-teach-card').addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openMenu(false, 'teach'); }
+      });
+    }
+
     $('dbd-action-btn').addEventListener('click', function () {
       if (run.chg >= 6 || (run.gIdx < 7 && Math.abs(run.m - GATE_M[run.gIdx]) <= 50)) openDrill();
       else toast('Dig ' + (6 - run.chg) + ' more blocks or reach a Vault Seal!');
     });
+
     document.querySelectorAll('.dbd-pad-btn').forEach(function (b) {
-      var dir = b.getAttribute('data-dir'), go = function (e) { e.preventDefault(); hDir = dir; hTim = 0.22; move(dir === 'left' ? -1 : dir === 'right' ? 1 : 0, dir === 'up' ? -1 : dir === 'down' ? 1 : 0); }, stop = function () { hDir = null; };
+      var dir = b.getAttribute('data-dir');
+      if (dir !== 'left' && dir !== 'right' && dir !== 'down') return;
+      var go = function (e) {
+        e.preventDefault();
+        hDir = dir; hTim = 0.22;
+        move(dir === 'left' ? -1 : dir === 'right' ? 1 : 0, dir === 'down' ? 1 : 0);
+      };
+      var stop = function () { hDir = null; };
       b.addEventListener('pointerdown', go); b.addEventListener('pointerup', stop); b.addEventListener('pointercancel', stop); b.addEventListener('pointerleave', stop);
     });
+
     wc.addEventListener('pointerdown', function (e) {
-      var r = wc.getBoundingClientRect(), tx = Math.floor((e.clientX - r.left - (vw - COLS * TILE) / 2) / TILE), ty = Math.floor((e.clientY - r.top + camY) / TILE);
-      var dx = tx - run.px, dy = ty - run.py; if (dx === 0 && dy === 0) return;
-      if (Math.abs(dx) >= Math.abs(dy)) move(dx > 0 ? 1 : -1, 0); else move(0, dy > 0 ? 1 : -1);
+      var r = wc.getBoundingClientRect();
+      var ox = getWorldOriginX();
+      var tx = Math.floor((e.clientX - r.left - ox) / TILE);
+      var ty = Math.floor((e.clientY - r.top + camY) / TILE);
+      var dx = tx - run.px, dy = ty - run.py;
+      if (dx === 0 && dy === 0) return;
+      if (dy <= 0) {
+        if (dx !== 0) move(dx > 0 ? 1 : -1, 0);
+      } else if (Math.abs(dx) > Math.abs(dy)) {
+        move(dx > 0 ? 1 : -1, 0);
+      } else {
+        move(0, 1);
+      }
     });
+
     document.addEventListener('keydown', function (e) {
       if (e.key === 'Escape') { closeModal(); return; }
       var tag = document.activeElement && document.activeElement.tagName;
-      if (tag === 'INPUT' || tag === 'SELECT') return;
-      if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') { e.preventDefault(); move(0, -1); }
-      else if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') { e.preventDefault(); move(0, 1); }
+      if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+      if (e.key === 'f' || e.key === 'F') { e.preventDefault(); toggleFullscreen(); return; }
+      if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') { e.preventDefault(); move(0, 1); }
       else if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') { e.preventDefault(); move(-1, 0); }
       else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') { e.preventDefault(); move(1, 0); }
-      else if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); $('dbd-action-btn').click(); }
+      else if (e.key === ' ' || e.key === 'Enter') {
+        if (!$('dbd-modal-backdrop').classList.contains('open')) { e.preventDefault(); $('dbd-action-btn').click(); }
+      }
     });
   }
 

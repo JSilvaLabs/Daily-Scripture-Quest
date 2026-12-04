@@ -1,4 +1,4 @@
-const CACHE_NAME = 'daily-biblical-dig-v2-2026.12.04';
+const CACHE_NAME = 'daily-biblical-dig-v3-2026.12.05';
 const ASSETS = [
   './',
   './index.html',
@@ -6,6 +6,7 @@ const ASSETS = [
   './app.js',
   './bda-seasonal-theme.js',
   './bda-logos-scholarly-bar.js',
+  './data/dig-teachings.js',
   './data/verses-bsb.json',
   './manifest.json',
   './icons/icon-192x192.png',

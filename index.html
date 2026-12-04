@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no,viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
-<meta name="bda-release" content="2026.12.04">
+<meta name="bda-release" content="2026.12.05">
 <meta name="theme-color" content="#14532D">
 <meta name="description" content="Daily Biblical Dig — 2.5D biblical excavation and 7-gate Rarity-Trivia Deep Drill powered by verified Berean Standard Bible verses.">
 <title>Daily Biblical Dig | Bible Doctrine Academy</title>
@@ -20,6 +20,7 @@
   if(!emb){try{emb=Boolean(p&&p.get('embed')==='1')||(window.self!==window.top);}catch(e){emb=true;}}
   if(inApp){try{sessionStorage.setItem('bda_in_app','1');}catch(e){}document.documentElement.setAttribute('data-bda-in-app','1');document.documentElement.setAttribute('data-bda-embed','1');}
   else if(emb){document.documentElement.setAttribute('data-bda-embed','1');}
+  if(p&&p.get('fs')==='1'){document.documentElement.setAttribute('data-bda-fullscreen','1');}
   var ut=p?p.get('theme'):null,th='dark';
   try{
     if(ut==='light'||ut==='dark'){th=ut;sessionStorage.setItem('bda_theme_v31',th);localStorage.setItem('bda_theme_v31',th);}
@@ -47,7 +48,7 @@
 <link rel="stylesheet" href="./style.css">
 </head>
 <body>
-<header id="bda-global-nav">
+<header id="bda-global-nav" aria-hidden="true">
   <div class="bda-nav-inner">
     <a class="bda-brand-link" href="https://www.bibledoc.academy/" target="_top" rel="noopener noreferrer"><span aria-hidden="true">&#10022;</span><span>Bible Doctrine Academy</span></a>
     <nav class="bda-nav-links" aria-label="Academy Navigation">
@@ -58,40 +59,48 @@
   </div>
 </header>
 <main class="dbd-shell">
-  <header class="dbd-hud" aria-label="Game Status and Controls">
-    <div class="dbd-hud-stats">
-      <div class="dbd-title-chip">
-        <span class="dbd-logo-mark" aria-hidden="true">&#9935;</span>
-        <div class="dbd-title-stack"><strong id="dbd-title">Daily Biblical Dig</strong><span id="dbd-stratum-lbl">0m Surface</span></div>
-      </div>
-      <div class="dbd-stat-pill"><span class="dbd-stat-lbl" id="lbl-depth">DEPTH</span><strong id="val-depth">0m</strong></div>
-      <div class="dbd-stat-pill"><span class="dbd-stat-lbl" id="lbl-score">SCORE / SCROLLS</span><strong id="val-score">0 · &#128220;0</strong></div>
-      <div class="dbd-oil-pill"><span class="dbd-stat-lbl" id="lbl-oil">Lamp Oil</span><div class="dbd-oil-track"><div class="dbd-oil-fill" id="val-oil-bar"></div></div><strong id="val-oil-pct">100%</strong></div>
-    </div>
-    <div class="dbd-gates-bar" id="dbd-gates-bar" aria-label="7 Vault Gate Progress"></div>
-    <div class="dbd-hud-actions">
-      <button type="button" class="dbd-hud-btn" id="btn-menu" aria-label="Menu">&#9776; <span class="dbd-btn-txt" id="txt-menu">Menu</span></button>
-      <button type="button" class="dbd-hud-btn" id="btn-explorer" aria-label="Explorer">&#129517; <span class="dbd-btn-txt" id="txt-explorer">Explorer</span></button>
-      <button type="button" class="dbd-hud-btn" id="btn-season" aria-label="Season and Sky">&#10052; <span class="dbd-btn-txt" id="txt-season">Season/Sky</span></button>
-      <button type="button" class="dbd-hud-btn" id="btn-sound" aria-label="Sound">&#128266;</button>
-      <label for="dbd-lang-select" class="sr-only">Language</label>
-      <select id="dbd-lang-select" class="dbd-lang-select" aria-label="Language"><option value="en">EN</option><option value="es">ES</option><option value="pt">PT</option><option value="fr">FR</option><option value="id">ID</option><option value="tl">TL</option><option value="he">HE</option><option value="ar">AR</option><option value="fa">FA</option></select>
-      <button type="button" class="dbd-hud-btn" id="btn-theme" aria-label="Theme">&#9728;</button>
-      <button type="button" class="dbd-hud-btn" id="btn-settings" aria-label="Settings">&#9881;</button>
-    </div>
-  </header>
   <section class="dbd-stage" id="dbd-stage" aria-label="2.5D Excavation Viewport">
     <canvas id="world-canvas" aria-label="Interactive 2.5D excavation world"></canvas>
     <canvas id="glow-canvas" aria-hidden="true"></canvas>
     <canvas id="fx-canvas" aria-hidden="true"></canvas>
-    <div class="dbd-banner" id="dbd-banner" aria-live="polite" hidden></div>
+    <div class="dbd-top-overlay">
+      <header class="dbd-hud" aria-label="Game Status and Controls">
+        <div class="dbd-hud-stats">
+          <div class="dbd-title-chip">
+            <span class="dbd-logo-mark" aria-hidden="true">&#9935;</span>
+            <div class="dbd-title-stack"><strong id="dbd-title">Daily Biblical Dig</strong><span id="dbd-stratum-lbl">0m Surface</span></div>
+          </div>
+          <div class="dbd-stat-pill"><span class="dbd-stat-lbl" id="lbl-depth">DEPTH</span><strong id="val-depth">0m</strong></div>
+          <div class="dbd-stat-pill dbd-score-oil-pill">
+            <span class="dbd-stat-lbl dbd-score-lbl" id="lbl-score">SCORE</span>
+            <strong id="val-score">0 · &#128220;0</strong>
+            <span class="dbd-oil-wrap">
+              <span class="dbd-stat-lbl dbd-oil-lbl" id="lbl-oil">OIL</span>
+              <span class="dbd-oil-track"><span class="dbd-oil-fill" id="val-oil-bar"></span></span>
+              <strong id="val-oil-pct">100%</strong>
+            </span>
+          </div>
+        </div>
+        <div class="dbd-gates-bar" id="dbd-gates-bar" aria-label="7 Vault Gate Progress"></div>
+        <div class="dbd-hud-actions">
+          <button type="button" class="dbd-hud-btn dbd-hud-icon-btn" id="btn-fullscreen" aria-label="Fullscreen" aria-pressed="false" title="Fullscreen (F)">&#9974;</button>
+          <button type="button" class="dbd-hud-btn" id="btn-menu" aria-label="Menu">&#9776; <span class="dbd-btn-txt" id="txt-menu">Menu</span></button>
+        </div>
+      </header>
+      <div class="dbd-teach-card" id="dbd-teach-card" role="button" tabindex="0" aria-label="Live Discovery Teaching — open Field Teaching Log" hidden>
+        <div class="dbd-teach-body">
+          <span class="dbd-teach-text" id="dbd-teach-text"></span>
+        </div>
+        <button type="button" class="dbd-teach-toggle" id="dbd-teach-toggle" aria-label="Collapse or expand teaching pill" aria-expanded="true">&#9652;</button>
+      </div>
+      <div class="dbd-banner" id="dbd-banner" aria-live="polite" hidden></div>
+    </div>
     <aside class="dbd-ruler" id="dbd-ruler" aria-label="Depth Ruler 0m to 4000m"><div class="dbd-ruler-track" id="dbd-ruler-track"><div class="dbd-ruler-you" id="dbd-ruler-you">YOU &#9664; <span id="dbd-ruler-m">0m</span></div></div></aside>
     <div class="dbd-controls-overlay">
       <div class="dbd-dpad" id="dbd-dpad" role="group" aria-label="Directional Dig Pad">
-        <button type="button" class="dbd-pad-btn dbd-pad-up" data-dir="up" aria-label="Up">&#9650;</button>
-        <button type="button" class="dbd-pad-btn dbd-pad-left" data-dir="left" aria-label="Left">&#9664;</button>
-        <button type="button" class="dbd-pad-btn dbd-pad-down" data-dir="down" aria-label="Down">&#9660;</button>
-        <button type="button" class="dbd-pad-btn dbd-pad-right" data-dir="right" aria-label="Right">&#9654;</button>
+        <button type="button" class="dbd-pad-btn dbd-pad-left" data-dir="left" aria-label="Dig Left">&#9664;</button>
+        <button type="button" class="dbd-pad-btn dbd-pad-down" data-dir="down" aria-label="Dig Down">&#9660;</button>
+        <button type="button" class="dbd-pad-btn dbd-pad-right" data-dir="right" aria-label="Dig Right">&#9654;</button>
       </div>
       <button type="button" class="dbd-action-btn" id="dbd-action-btn">
         <span id="dbd-action-icon">&#9889;</span>
@@ -108,6 +117,7 @@
   </div>
 </div>
 <div class="dbd-toast" id="dbd-toast" role="status" aria-live="polite"></div>
+<script src="./data/dig-teachings.js"></script>
 <script src="./app.js"></script>
 <script src="./bda-logos-scholarly-bar.js" defer></script>
 <script>if('serviceWorker'in navigator){window.addEventListener('load',function(){navigator.serviceWorker.register('./sw.js').catch(function(){});});}</script>
