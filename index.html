@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="referrer" content="no-referrer">
+  <meta name="bda-release" content="2026.12.03">
+  <meta name="theme-color" content="#14532D">
+  <meta name="description" content="Daily Scripture Quest — Scriptle-inspired daily 6-try Bible Book, Chapter, and Verse deduction game powered by verified Berean Standard Bible verses.">
+  <title>Daily Scripture Quest | Bible Doctrine Academy</title>
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192x192.png">
+  <link rel="apple-touch-icon" href="./icons/icon-192x192.png">
+  <link rel="manifest" href="./manifest.json">
+  <script>
+    (function () {
+      var params = null;
+      try {
+        params = new URLSearchParams(window.location.search);
+      } catch (e) {}
+
+      // 1. Mobile App (?in_app=1 / UA / sessionStorage) & LearnDash Embed Mode (?embed=1 or iframe)
+      var isInApp = false;
+      try {
+        isInApp = Boolean(params && params.get('in_app') === '1') ||
+          /BuddyBoss-?App|LearnDash-?App|com\.bibledoc\.academy/i.test(navigator.userAgent || '') ||
+          sessionStorage.getItem('bda_in_app') === '1';
+      } catch (e) {
+        isInApp = Boolean(params && params.get('in_app') === '1');
+      }
+      var isEmbed = isInApp;
+      if (!isEmbed) {
+        try {
+          isEmbed = Boolean(params && params.get('embed') === '1') || (window.self !== window.top);
+        } catch (e) {
+          isEmbed = true;
+        }
+      }
+      if (isInApp) {
+        try { sessionStorage.setItem('bda_in_app', '1'); } catch (e) {}
+        document.documentElement.setAttribute('data-bda-in-app', '1');
+        document.documentElement.setAttribute('data-bda-embed', '1');
+      } else if (isEmbed) {
+        document.documentElement.setAttribute('data-bda-embed', '1');
+      }
+
+      // 2. Dual Theme (?theme=dark|light)
+      var urlTheme = params ? params.get('theme') : null;
+      var activeTheme = 'dark';
+      try {
+        if (urlTheme === 'light' || urlTheme === 'dark') {
+          activeTheme = urlTheme;
+          sessionStorage.setItem('bda_theme_v31', activeTheme);
+          localStorage.setItem('bda_theme_v31', activeTheme);
+        } else {
+          var savedTheme = sessionStorage.getItem('bda_theme_v31') || localStorage.getItem('bda_theme_v31');
+          activeTheme = (savedTheme === 'light' || savedTheme === 'dark') ? savedTheme : (isInApp ? 'light' : 'dark');
+        }
+      } catch (e) {
+        activeTheme = (urlTheme === 'light' || urlTheme === 'dark') ? urlTheme : 'dark';
+      }
+      document.documentElement.dataset.theme = activeTheme;
+
+      // 3. 9-Language & RTL parity
+      var SUPPORTED_LANGS = ['en', 'es', 'pt', 'fr', 'id', 'tl', 'he', 'ar', 'fa'];
+      var urlLang = params ? String(params.get('lang') || '').toLowerCase() : '';
+      var activeLang = 'en';
+      try {
+        if (SUPPORTED_LANGS.indexOf(urlLang) !== -1) {
+          activeLang = urlLang;
+          localStorage.setItem('bda_lang_v31', activeLang);
+        } else {
+          var savedLang = localStorage.getItem('bda_lang_v31');
+          if (SUPPORTED_LANGS.indexOf(savedLang) !== -1) activeLang = savedLang;
+        }
+      } catch (e) {}
+      document.documentElement.lang = activeLang;
+      document.documentElement.dir = (activeLang === 'he' || activeLang === 'ar' || activeLang === 'fa') ? 'rtl' : 'ltr';
+
+      // 4. Unified Study Passport v15 SDK
+      window.bdaReportProgress = function (appSlug, mastered, total, quizBestPct) {
+        var slug = String(appSlug || 'daily-scripture-quest').toLowerCase();
+        var m = Math.max(0, Math.round(Number(mastered) || 0));
+        var tot = Math.max(0, Math.round(Number(total) || 0));
+        var q = Math.max(0, Math.min(100, Math.round(Number(quizBestPct) || 0)));
+        var completed = (tot > 0 && m >= Math.min(tot, 5)) || (q >= 70);
+        var updatedAt = new Date().toISOString();
+        var record = {
+          app: slug,
+          mastered: m,
+          total: tot,
+          quizBestPct: q,
+          completed: completed,
+          updatedAt: updatedAt
+        };
+        try {
+          localStorage.setItem('bda_passport_' + slug, JSON.stringify(record));
+        } catch (e) {}
+        try {
+          if (window.parent && window.parent !== window) {
+            window.parent.postMessage({
+              type: 'BDA_APP_PROGRESS',
+              app: slug,
+              mastered: m,
+              total: tot,
+              quizBestPct: q,
+              completed: completed,
+              updatedAt: updatedAt
+            }, '*');
+          }
+        } catch (e) {}
+        return record;
+      };
+    })();
+  </script>
+  <script src="./bda-seasonal-theme.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Inter:wght@400;600;700;800&family=Lora:ital,wght@0,500;0,700;1,500&family=Noto+Sans+Arabic:wght@400;600;700&family=Noto+Sans+Hebrew:wght@400;600;700&family=Vazirmatn:wght@400;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+  <noscript><link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Inter:wght@400;600;700;800&family=Lora:ital,wght@0,500;0,700;1,500&family=Noto+Sans+Arabic:wght@400;600;700&family=Noto+Sans+Hebrew:wght@400;600;700&family=Vazirmatn:wght@400;600;700&display=swap" rel="stylesheet"></noscript>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <header id="bda-global-nav">
+    <div class="bda-nav-inner">
+      <a class="bda-brand-link" href="https://www.bibledoc.academy/" target="_top" rel="noopener noreferrer">
+        <span aria-hidden="true">&#10022;</span>
+        <span>Bible Doctrine Academy</span>
+      </a>
+      <nav class="bda-nav-links" aria-label="Academy Navigation">
+        <a href="https://www.bibledoc.academy/free-tools/" target="_top" rel="noopener noreferrer">Free Tools</a>
+        <a href="https://www.bibledoc.academy/courses/" target="_top" rel="noopener noreferrer">Courses</a>
+        <a href="https://www.bibledoc.academy/myacademy/" target="_top" rel="noopener noreferrer">myACADEMY</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="dsq-shell">
+    <!-- Automated 10-Season Liturgical Banner -->
+    <section class="dsq-season-banner" id="dsq-season-banner" aria-label="Liturgical Season Banner">
+      <div class="dsq-season-left">
+        <span class="dsq-season-pill" id="dsq-season-badge">Advent &amp; Christmas</span>
+        <span class="dsq-season-verse" id="dsq-season-verse">Luke 2:11 — Today in the city of David a Savior has been born to you.</span>
+      </div>
+      <div class="dsq-season-controls">
+        <label for="dsq-season-select" class="sr-only">Season Theme Preview</label>
+        <select id="dsq-season-select" class="dsq-select-compact" aria-label="Season Theme Preview"></select>
+      </div>
+    </section>
+
+    <!-- Header & Quick Controls -->
+    <header class="dsq-header">
+      <div class="dsq-title-wrap">
+        <h1 id="dsq-app-title">Daily Scripture Quest</h1>
+        <p class="dsq-subtitle" id="dsq-app-subtitle">Deduce the Book, Chapter &amp; Verse in 6 tries (BSB)</p>
+      </div>
+      <div class="dsq-toolbar">
+        <label for="dsq-lang-select" class="sr-only">Language</label>
+        <select id="dsq-lang-select" class="dsq-select-compact" aria-label="Language selector">
+          <option value="en">EN</option>
+          <option value="es">ES</option>
+          <option value="pt">PT</option>
+          <option value="fr">FR</option>
+          <option value="id">ID</option>
+          <option value="tl">TL</option>
+          <option value="he">HE</option>
+          <option value="ar">AR</option>
+          <option value="fa">FA</option>
+        </select>
+        <button type="button" id="dsq-theme-btn" class="dsq-icon-btn" aria-label="Toggle dark or light theme">&#9728;&#65039;</button>
+        <button type="button" id="dsq-stats-btn" class="dsq-icon-btn" aria-label="Statistics">&#128202;</button>
+        <button type="button" id="dsq-help-btn" class="dsq-icon-btn" aria-label="How to play">?</button>
+      </div>
+    </header>
+
+    <!-- Game Mode Tabs -->
+    <div class="dsq-modes" role="tablist" aria-label="Quest Modes">
+      <button type="button" role="tab" class="dsq-mode-btn active" data-mode="daily" aria-selected="true" id="mode-daily">Daily Quest</button>
+      <button type="button" role="tab" class="dsq-mode-btn" data-mode="christmas" aria-selected="false" id="mode-christmas">Advent &amp; Nativity</button>
+      <button type="button" role="tab" class="dsq-mode-btn" data-mode="resurrection" aria-selected="false" id="mode-resurrection">Resurrection</button>
+      <button type="button" role="tab" class="dsq-mode-btn" data-mode="psalms" aria-selected="false" id="mode-psalms">Psalms &amp; Wisdom</button>
+      <button type="button" role="tab" class="dsq-mode-btn" data-mode="gospels" aria-selected="false" id="mode-gospels">Gospels</button>
+      <button type="button" role="tab" class="dsq-mode-btn" data-mode="practice" aria-selected="false" id="mode-practice">Unlimited Practice</button>
+    </div>
+
+    <!-- Verse Clue & Progressive Hints -->
+    <section class="dsq-card" aria-label="Scripture Clue">
+      <div class="dsq-verse-meta">
+        <span class="dsq-quest-tag" id="dsq-quest-tag">Daily Quest</span>
+        <span class="dsq-quest-tag" id="dsq-streak-pill">Streak: 0</span>
+      </div>
+      <blockquote class="dsq-bsb-quote" id="dsq-verse-text">Loading Berean Standard Bible verse...</blockquote>
+      <div class="dsq-hints-row">
+        <button type="button" class="dsq-hint-btn" id="hint-genre-btn" data-hint="genre">Hint 1: Genre</button>
+        <button type="button" class="dsq-hint-btn" id="hint-century-btn" data-hint="century">Hint 2: Era / Century</button>
+        <button type="button" class="dsq-hint-btn" id="hint-xref-btn" data-hint="xref">Hint 3: Cross-Reference</button>
+      </div>
+      <div class="dsq-hint-panel" id="dsq-hint-panel" hidden aria-live="polite"></div>
+    </section>
+
+    <!-- 6-Row Deduction Grid -->
+    <section aria-label="Guess Grid">
+      <div class="dsq-grid-header">
+        <span id="hdr-book">Book</span>
+        <span id="hdr-chapter">Chapter</span>
+        <span id="hdr-verse">Verse</span>
+      </div>
+      <div class="dsq-grid" id="dsq-grid" aria-live="polite"></div>
+    </section>
+
+    <!-- Input Workbench (66-Book Filterable Selector + Mobile Numeric Keypad) -->
+    <section class="dsq-controls-card" id="dsq-controls-card" aria-label="Guess Controls">
+      <div class="dsq-input-row">
+        <button type="button" class="dsq-field-btn focused" id="field-book-btn">
+          <span class="dsq-field-lbl" id="lbl-book">Book</span>
+          <span class="dsq-field-val" id="val-book">Select book...</span>
+        </button>
+        <button type="button" class="dsq-field-btn" id="field-chapter-btn">
+          <span class="dsq-field-lbl" id="lbl-chapter">Chapter</span>
+          <span class="dsq-field-val" id="val-chapter">—</span>
+        </button>
+        <button type="button" class="dsq-field-btn" id="field-verse-btn">
+          <span class="dsq-field-lbl" id="lbl-verse">Verse</span>
+          <span class="dsq-field-val" id="val-verse">—</span>
+        </button>
+      </div>
+
+      <div class="dsq-book-picker" id="dsq-book-picker">
+        <div class="dsq-picker-top">
+          <input type="search" id="dsq-book-search" class="dsq-search-input" placeholder="Filter 66 Bible books..." aria-label="Filter 66 Bible books">
+          <div class="dsq-tm-pills" role="group" aria-label="Testament Filter">
+            <button type="button" class="dsq-tm-pill active" data-tm="ALL">All (66)</button>
+            <button type="button" class="dsq-tm-pill" data-tm="OT">OT (39)</button>
+            <button type="button" class="dsq-tm-pill" data-tm="NT">NT (27)</button>
+          </div>
+        </div>
+        <div class="dsq-book-grid" id="dsq-book-grid" role="listbox" aria-label="66 Bible Books"></div>
+      </div>
+
+      <div class="dsq-keypad" id="dsq-keypad" role="group" aria-label="Numeric Keypad">
+        <button type="button" class="dsq-key" data-key="1">1</button>
+        <button type="button" class="dsq-key" data-key="2">2</button>
+        <button type="button" class="dsq-key" data-key="3">3</button>
+        <button type="button" class="dsq-key" data-key="4">4</button>
+        <button type="button" class="dsq-key" data-key="5">5</button>
+        <button type="button" class="dsq-key" data-key="back" aria-label="Backspace">&#9003;</button>
+        <button type="button" class="dsq-key" data-key="6">6</button>
+        <button type="button" class="dsq-key" data-key="7">7</button>
+        <button type="button" class="dsq-key" data-key="8">8</button>
+        <button type="button" class="dsq-key" data-key="9">9</button>
+        <button type="button" class="dsq-key" data-key="0">0</button>
+        <button type="button" class="dsq-key" data-key="next" id="key-next">Ch &#8594; V</button>
+        <button type="button" class="dsq-key dsq-key-submit" data-key="submit" id="key-submit">Submit Guess</button>
+      </div>
+    </section>
+
+    <!-- Post-Game Result & Share -->
+    <section class="dsq-result-box" id="dsq-result-box" hidden aria-live="polite">
+      <h2 id="dsq-result-title" style="margin:0 0 6px;font-size:1.15rem;"></h2>
+      <p id="dsq-result-detail" style="margin:0 0 8px;font-size:14px;"></p>
+      <div class="dsq-result-actions">
+        <button type="button" class="dsq-primary-btn" id="dsq-share-btn">Share Emoji Grid</button>
+        <button type="button" class="dsq-secondary-btn" id="dsq-next-btn">Play Next Verse</button>
+        <button type="button" class="dsq-secondary-btn" id="dsq-open-stats-btn">View Stats</button>
+      </div>
+    </section>
+  </main>
+
+  <!-- Stats & How-to-Play Modal -->
+  <div class="dsq-modal-backdrop" id="dsq-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="dsq-modal-title">
+    <div class="dsq-modal">
+      <div class="dsq-modal-head">
+        <h2 id="dsq-modal-title" style="margin:0;font-size:1.15rem;">Statistics</h2>
+        <button type="button" id="dsq-modal-close" class="dsq-icon-btn" aria-label="Close modal">&#10005;</button>
+      </div>
+      <div id="dsq-modal-body"></div>
+    </div>
+  </div>
+
+  <!-- Accessible Non-Blocking Toast -->
+  <div class="dsq-toast" id="dsq-toast" role="status" aria-live="polite"></div>
+
+  <script src="./app.js"></script>
+  <script src="./bda-logos-scholarly-bar.js" defer></script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register('./sw.js').catch(function () {});
+      });
+    }
+  </script>
+</body>
+</html>
