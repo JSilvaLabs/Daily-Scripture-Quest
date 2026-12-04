@@ -85,7 +85,7 @@
   };
 
   var I18N = {
-    en: { t: 'Daily Biblical Dig', d: 'DEPTH', sc: 'SCORE', o: 'OIL', mn: 'Menu', ex: 'Explorer', se: 'Season/Sky', dr: 'MEGA-DRILL', dv: 'DIVE', sf: 'Surface', gt: 'Vault Gate', m: ['Daily UTC Quest', 'Christmas Nativity Pack', 'Unlimited Mode'], h: 'Hint', sub: 'Submit Drill', ph: 'Book Ch:V (e.g. John 3:16)...', ch: 'Or quick-tap scholarly reference:', cm: 'Did you mean', ok: 'Confirm', rf: 'Relic Discovered!', cp: 'Checkpoint! Lamp Oil Refilled', vic: 'Berean Scroll Vault Reached (4,000m)!', sh: 'Share Dig Grid', nr: 'New Excavation', co: 'Dig summary copied!' },
+    en: { t: 'Daily Bible Dig', subtitle: 'Dig for verses', d: 'DEPTH', sc: 'SCORE', o: 'OIL', mn: 'Menu', ex: 'Explorer', se: 'Season/Sky', dr: 'MEGA-DRILL', dv: 'DIVE', sf: 'Surface', gt: 'Vault Gate', m: ['Daily UTC Quest', 'Christmas Nativity Pack', 'Unlimited Mode'], h: 'Hint', sub: 'Submit Drill', ph: 'Book Ch:V (e.g. John 3:16)...', ch: 'Or quick-tap scholarly reference:', cm: 'Did you mean', ok: 'Confirm', rf: 'Relic Discovered!', cp: 'Checkpoint! Lamp Oil Refilled', vic: 'Berean Scroll Vault Reached (4,000m)!', sh: 'Share Dig Grid', nr: 'New Excavation', co: 'Dig summary copied!' },
     es: { t: 'Excavación Bíblica', d: 'PROF.', sc: 'PUNTOS', o: 'ACEITE', mn: 'Menú', ex: 'Explorador', se: 'Estación/Cielo', dr: 'MEGAPRUEBA', dv: 'BUCEAR', sf: 'Superficie', gt: 'Sello', m: ['Misión Diaria UTC', 'Pack Navidad', 'Modo Ilimitado'], h: 'Pista', sub: 'Enviar', ph: 'Libro Cap:V (ej. Juan 3:16)...', ch: 'O toca una referencia:', cm: '¿Quisiste decir', ok: 'Confirmar', rf: '¡Reliquia Hallada!', cp: '¡Punto de Control! Aceite lleno', vic: '¡Bóveda Bereana Alcanzada!', sh: 'Compartir', nr: 'Nueva Excavación', co: '¡Resumen copiado!' },
     pt: { t: 'Escavação Bíblica', d: 'PROF.', sc: 'PONTOS', o: 'ÓLEO', mn: 'Menu', ex: 'Explorador', se: 'Estação/Céu', dr: 'MEGABROCA', dv: 'MERGULHAR', sf: 'Superfície', gt: 'Portal', m: ['Missão Diária UTC', 'Pack Natal', 'Modo Ilimitado'], h: 'Dica', sub: 'Enviar', ph: 'Livro Cap:V (ex. João 3:16)...', ch: 'Ou toque na referência:', cm: 'Você quis dizer', ok: 'Confirmar', rf: 'Relíquia Descoberta!', cp: 'Marco! Óleo recarregado', vic: 'Cofre Bereano Alcançado!', sh: 'Compartilhar', nr: 'Nova Escavação', co: 'Resumo copiado!' },
     fr: { t: 'Fouille Biblique', d: 'PROF.', sc: 'SCORE', o: 'HUILE', mn: 'Menu', ex: 'Explorateur', se: 'Saison/Ciel', dr: 'MÉGA-FORAGE', dv: 'PLONGER', sf: 'Surface', gt: 'Sceau', m: ['Quête UTC', 'Pack Noël', 'Mode Illimité'], h: 'Indice', sub: 'Valider', ph: 'Livre Ch:V (ex. Jean 3:16)...', ch: 'Ou touchez une référence :', cm: 'Voulez-vous dire', ok: 'Confirmer', rf: 'Relique Découverte !', cp: 'Palier atteint ! Huile pleine', vic: 'Coffre Béréen atteint !', sh: 'Partager', nr: 'Nouvelle Fouille', co: 'Résumé copié !' },
@@ -578,6 +578,7 @@
           '<button type="button" class="' + (st.mode === 'christmas' ? 'dbd-primary-btn' : 'dbd-secondary-btn') + '" data-nm="christmas">' + esc(t.m[1]) + '</button>' +
           '<button type="button" class="' + (st.mode === 'practice' ? 'dbd-primary-btn' : 'dbd-secondary-btn') + '" data-nm="practice">' + esc(t.m[2]) + '</button>' +
         '</div>' +
+        '<p style="font-size:13px;font-weight:700;color:var(--gold);margin:0 0 4px">' + esc(t.t) + (t.subtitle ? ' — ' + esc(t.subtitle) : '') + '</p>' +
         '<p style="font-size:12px;color:var(--muted);margin:0 0 10px">Dig downward or sideways (Arrow Keys / A-S-D / Tap / 3-button thumb pad). Every block teaches a BSB insight! Crossing Vault Gate depths triggers 25s BSB Rarity-Trivia.</p>' +
         '<div class="dbd-menu-grid">' +
           '<button type="button" class="dbd-secondary-btn" id="btn-explorer">🧭 <span id="txt-explorer">' + esc(t.ex) + '</span> (' + esc(expObj().name) + ')</button>' +
@@ -640,7 +641,7 @@
     if ($('dbd-newrun-btn')) $('dbd-newrun-btn').addEventListener('click', function () { closeModal(); startRun(); });
     if ($('dbd-shbtn')) $('dbd-shbtn').addEventListener('click', function () {
       var em = { doctor: '🟨', scholar: '🟪', scribe: '🟦', berean: '🟩', common: '⬜' };
-      var txt = 'Daily Biblical Dig (' + utcKey() + ')\nDepth: ' + run.maxM + 'm/4,000m · Relics: ' + st.relics.length + '/18 · Lessons: ' + st.teachLog.length + '\nGates: ' + (st.gates.map(function (g) { return em[g.k] || '⬛'; }).join('') || '⛏️') + '\nScore: ' + run.sc;
+      var txt = 'Daily Bible Dig (' + utcKey() + ')\nDepth: ' + run.maxM + 'm/4,000m · Relics: ' + st.relics.length + '/18 · Lessons: ' + st.teachLog.length + '\nGates: ' + (st.gates.map(function (g) { return em[g.k] || '⬛'; }).join('') || '⛏️') + '\nScore: ' + run.sc;
       if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(function () { toast(t.co); }).catch(function () { toast(t.co); });
       else toast(t.co);
     });

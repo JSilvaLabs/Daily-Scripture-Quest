@@ -1,7 +1,7 @@
 {
-  "name": "Daily Biblical Dig — Bible Doctrine Academy",
-  "short_name": "BiblicalDig",
-  "description": "2.5D hybrid biblical excavation and 7-gate Rarity-Trivia Deep Drill (0m to 4,000m) powered by verified Berean Standard Bible verses.",
+  "name": "Daily Bible Dig — Bible Doctrine Academy",
+  "short_name": "Daily Bible Dig",
+  "description": "Dig for verses and explore 7 Berean Standard Bible Vault Gates (0m to 4,000m).",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
