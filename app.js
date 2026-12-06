@@ -60,6 +60,20 @@
     5: '#93c5fd', 6: '#fb923c', 7: '#fca5a5', 8: '#fde047', 10: '#67e8f9'
   };
 
+  function sparkPalette(t, dm) {
+    var s = stratum(dm);
+    if (t === 1) return s.d;
+    if (t === 2) return [s.r[1], '#cbd5e1', '#94a3b8'];
+    if (t === 3) return ['#a78bfa', '#e2e8f0', '#64748b'];
+    if (t === 4) return ['#fef08a', '#facc15', '#f59e0b', '#ffffff'];
+    if (t === 5) return ['#93c5fd', '#dbeafe', '#fde68a', '#38bdf8'];
+    if (t === 6) return ['#fb923c', '#fdba74', '#fde047'];
+    if (t === 7) return ['#94a3b8', '#d4d4d8', '#78716c'];
+    if (t === 8) return ['#fde047', '#fef9c3', '#f59e0b', '#38bdf8', '#ffffff'];
+    if (t === 10) return ['#67e8f9', '#bae6fd', '#fde047'];
+    return [s.d[1]];
+  }
+
   var TEACH_CAT_META = [
     { key: 'earth', title: 'Biblical Geography & Context (+5 pts)' },
     { key: 'rock', title: 'Cornerstone & Foundation (+10 pts)' },
@@ -99,7 +113,7 @@
   var wc, gc, fc, wC, gC, fC, ds = null, grid = [], hp = [], wob = {}, pts = [], pops = [], drops = [], fish = [], ac = null;
   var camX = 0, camY = 0, shake = 0, lastT = 0, vw = 600, vh = 500, dpr = 1, hDir = null, hTim = 0, unlSeen = {}, menuTab = 'expedition';
   var st = { lang: document.documentElement.lang || 'en', mode: 'daily', sky: 'auto', sfx: true, dpad: true, untimed: false, rm: false, exp: 'berean', bestDepth: 0, totalScrolls: 0, gatesCleared: 0, relics: [], gates: [], teachLog: [] };
-  var run = { seed: 1, px: 6, py: 0, vx: 264, vy: 0, dir: 1, sw: 0, m: 0, maxM: 0, sc: 0, scr: 0, oil: 100, chg: 0, gIdx: 0, cp: 0, done: false, anim: null, pr: null, tm: 25, iv: null, deck: [], lastSt: '' };
+  var run = { seed: 1, px: 6, py: 0, vx: 264, vy: 0, dir: 1, sw: 0, m: 0, maxM: 0, sc: 0, scr: 0, oil: 100, chg: 0, gIdx: 0, qIdx: 0, cp: 0, done: false, anim: null, pr: null, drillReason: null, tm: 25, iv: null, deck: [], lastSt: '', streak: 1, streakCount: 0, streakTimer: 0, camLeadY: 0 };
 
   function tr() { return I18N[st.lang] || I18N.en; }
   function esc(s) { return String(s || '').replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -123,7 +137,7 @@
       if (ac.state === 'suspended') ac.resume();
       var t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain();
       o.connect(g); g.connect(ac.destination);
-      if (tp === 'dig') { o.type = 'triangle'; o.frequency.setValueAtTime(185, t); o.frequency.exponentialRampToValueAtTime(70, t + 0.08); g.gain.setValueAtTime(0.13, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.09); o.start(t); o.stop(t + 0.09); }
+      if (tp === 'dig') { var baseF = 185 + (run.streak - 1) * 28; o.type = 'triangle'; o.frequency.setValueAtTime(baseF, t); o.frequency.exponentialRampToValueAtTime(Math.max(70, baseF * 0.42), t + 0.08); g.gain.setValueAtTime(0.13, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.09); o.start(t); o.stop(t + 0.09); }
       else if (tp === 'splash') { o.type = 'sine'; o.frequency.setValueAtTime(320, t); o.frequency.exponentialRampToValueAtTime(520, t + 0.1); g.gain.setValueAtTime(0.09, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.11); o.start(t); o.stop(t + 0.11); }
       else if (tp === 'pick') { o.type = 'sine'; o.frequency.setValueAtTime(523, t); o.frequency.setValueAtTime(659, t + 0.06); o.frequency.setValueAtTime(784, t + 0.12); g.gain.setValueAtTime(0.12, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.24); o.start(t); o.stop(t + 0.24); }
       else if (tp === 'relic') { o.type = 'triangle'; [523, 659, 784, 1046].forEach(function (f, i) { o.frequency.setValueAtTime(f, t + i * 0.07); }); g.gain.setValueAtTime(0.16, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.36); o.start(t); o.stop(t + 0.36); }
@@ -271,7 +285,7 @@
     }
     var rng = rng32(seed ^ 0x9e3779b9), arr = pool.slice();
     for (var i = arr.length - 1; i > 0; i--) { var j = Math.floor(rng() * (i + 1)), tmp = arr[i]; arr[i] = arr[j]; arr[j] = tmp; }
-    return arr.slice(0, 14);
+    return arr;
   }
 
   function startRun(newMode) {
@@ -279,21 +293,25 @@
     save();
     var sStr = st.mode === 'daily' ? ('daily-' + utcKey()) : st.mode === 'christmas' ? ('xmas-' + utcKey()) : ('unlim-' + Date.now() + '-' + Math.random());
     var seed = hash(sStr);
-    Object.assign(run, { seed: seed, px: 6, py: 0, vx: 6 * TILE, vy: 0, dir: 1, sw: 0, m: 0, maxM: 0, sc: 0, scr: 0, oil: 100, chg: 0, gIdx: 0, cp: 0, done: false, anim: null, pr: null, lastSt: '', deck: buildDeck(seed) });
+    Object.assign(run, { seed: seed, px: 6, py: 0, vx: 6 * TILE, vy: 0, dir: 1, sw: 0, m: 0, maxM: 0, sc: 0, scr: 0, oil: 100, chg: 0, gIdx: 0, qIdx: 0, cp: 0, done: false, anim: null, pr: null, drillReason: null, lastSt: '', streak: 1, streakCount: 0, streakTimer: 0, camLeadY: 0, deck: buildDeck(seed) });
     st.gates = []; pts = []; pops = [];
     var ww = COLS * TILE;
     camX = vw < ww ? clp(run.vx + TILE / 2 - vw * 0.44, -12, ww - vw + 54) : 0;
+    camY = run.vy - vh * 0.42;
     buildWorld(seed); buildRuler(); hud();
     if ($('dbd-teach-card')) $('dbd-teach-card').hidden = true;
     banner(tr().t + ' — ' + tr().m[st.mode === 'daily' ? 0 : st.mode === 'christmas' ? 1 : 2], 2800);
   }
 
-  function burst(wx, wy, col, n, isSpark) {
+  function burst(wx, wy, cols, n, isSpark) {
     if (st.rm) return;
+    var pal = Array.isArray(cols) ? cols : [cols];
     for (var i = 0; i < n; i++) {
-      var a = Math.random() * Math.PI * 2, sp = isSpark ? 30 + Math.random() * 80 : 40 + Math.random() * 140;
-      pts.push({ x: wx, y: wy, vx: Math.cos(a) * sp, vy: (isSpark ? -50 : -35) + Math.sin(a) * sp, sz: 3 + Math.random() * 3.5, col: col, l: 0.5 + Math.random() * 0.4, ml: 0.9 });
+      var a = Math.random() * Math.PI * 2, sp = isSpark ? 36 + Math.random() * 92 : 42 + Math.random() * 135;
+      var col = pal[Math.floor(Math.random() * pal.length)] || '#fde047';
+      pts.push({ x: wx, y: wy, vx: Math.cos(a) * sp, vy: (isSpark ? -58 : -36) + Math.sin(a) * sp, sz: isSpark ? (2.4 + Math.random() * 3.2) : (3 + Math.random() * 3.5), col: col, sp: Boolean(isSpark), l: 0.46 + Math.random() * 0.42, ml: 0.88 });
     }
+    if (pts.length > 160) pts.splice(0, pts.length - 160);
   }
 
   function checkUnlocks() {
@@ -309,34 +327,37 @@
     var basePts = TILE_POINTS[t];
     if (!basePts) return;
     var wx = c * TILE + 22, wy = r * TILE + 22, mult = st.exp === 'priscilla' ? 1.25 : 1;
-    var ptsAwarded = Math.round(basePts * mult);
+    var flowMult = quiet ? 1 : run.streak;
+    var ptsAwarded = Math.round(basePts * mult * flowMult);
     run.sc += ptsAwarded;
     var lesson = pickTeaching(t, r, c);
+    var pal = sparkPalette(t, r * MPR);
 
-    if (t === 4) { run.chg = Math.min(10, run.chg + 2); if (!quiet) sfx('pick'); burst(wx, wy, '#fde047', 12, true); }
-    else if (t === 5) { run.scr++; st.totalScrolls++; run.chg = Math.min(10, run.chg + 3); if (!quiet) sfx('pick'); burst(wx, wy, '#93c5fd', 14, true); checkUnlocks(); passport(); }
-    else if (t === 6) { run.oil = Math.min(100, run.oil + 35); if (!quiet) sfx('pick'); burst(wx, wy, '#fb923c', 10, true); }
+    if (t === 4) { if (!quiet) { run.chg = Math.min(6, run.chg + 2); sfx('pick'); } burst(wx, wy, pal, 14, true); }
+    else if (t === 5) { run.scr++; st.totalScrolls++; if (!quiet) { run.chg = Math.min(6, run.chg + 3); sfx('pick'); } burst(wx, wy, pal, 16, true); checkUnlocks(); passport(); }
+    else if (t === 6) { run.oil = Math.min(100, run.oil + 35); if (!quiet) sfx('pick'); burst(wx, wy, pal, 12, true); }
     else if (t === 8) {
       var id = wob['rel_' + r + '_' + c];
       if (id !== undefined) {
         if (st.relics.indexOf(id) === -1) st.relics.push(id);
-        run.chg = Math.min(10, run.chg + 4);
-        sfx('relic'); burst(wx, wy, '#fde047', 20, true);
+        if (!quiet) run.chg = Math.min(6, run.chg + 4);
+        sfx('relic'); burst(wx, wy, pal, 24, true);
         banner(tr().rf + ' ' + RELICS[id][1] + ' (' + RELICS[id][2] + ')', 4200);
         checkUnlocks(); passport();
       }
     } else if (t === 10) {
       if (!quiet) sfx('pick');
-      burst(wx, wy, '#67e8f9', 16, true);
+      burst(wx, wy, pal, 16, true);
     }
 
+    var streakTag = (!quiet && run.streak >= 2) ? (' · x' + run.streak) : '';
     if (lesson) {
       showTeachCard(lesson, ptsAwarded);
       if (!quiet || t === 8 || t === 5 || t === 4) {
-        addPop(wx, wy, '+' + ptsAwarded + ' · ' + lesson.cat, TILE_COLORS[t]);
+        addPop(wx, wy, '+' + ptsAwarded + ' · ' + lesson.cat + streakTag, TILE_COLORS[t]);
       }
     } else if (!quiet) {
-      addPop(wx, wy, '+' + ptsAwarded, TILE_COLORS[t]);
+      addPop(wx, wy, '+' + ptsAwarded + streakTag, TILE_COLORS[t]);
     }
   }
 
@@ -359,6 +380,7 @@
     var t = grid[ny][nx], ex = expObj(), dm = ny * MPR, uw = dm >= 2300;
     if (t === 0 || t === 9 || t === 10) {
       run.px = nx; run.py = ny;
+      if (dy > 0) run.camLeadY = Math.min(TILE * 1.45, run.camLeadY + TILE * 0.35);
       if (uw) sfx('splash');
       if (t === 10) {
         run.oil = 100; run.cp = ny;
@@ -368,16 +390,24 @@
         grid[ny][nx] = 0;
         var gi = GATE_M.findIndex(function (gm) { return Math.abs(gm - dm) <= 20; });
         if (gi >= run.gIdx) run.gIdx = gi;
-        openDrill();
+        clearGateRowTiles(run.gIdx);
+        openDrill('gate');
       }
     } else {
       run.sw = 0.18; hp[ny][nx] -= ex.pow;
-      burst(nx * TILE + 22, ny * TILE + 22, stratum(dm).d[1], 7, false);
-      sfx(uw ? 'splash' : 'dig');
+      var isRichTile = (t === 3 || t === 4 || t === 5 || t === 6 || t === 8);
+      burst(nx * TILE + 22, ny * TILE + 22, sparkPalette(t, dm), isRichTile ? 10 : 7, isRichTile);
       if (hp[ny][nx] <= 0) {
+        run.streakCount = run.streakTimer > 0 ? (run.streakCount + 1) : 1;
+        run.streakTimer = 2.2;
+        run.streak = clp(run.streakCount, 1, 5);
+        sfx(uw ? 'splash' : 'dig');
         collect(t, ny, nx, false); grid[ny][nx] = 0; hp[ny][nx] = 0; run.px = nx; run.py = ny;
-        run.chg = Math.min(10, run.chg + 1); run.oil = Math.max(0, run.oil - 0.38 * ex.om);
+        if (dy > 0) run.camLeadY = Math.min(TILE * 1.45, run.camLeadY + TILE * 0.45);
+        run.chg = Math.min(6, run.chg + 1); run.oil = Math.max(0, run.oil - 0.38 * ex.om);
         if (ny > 1 && grid[ny - 1][nx] === 7 && !wob['b_' + (ny - 1) + '_' + nx]) { wob['b_' + (ny - 1) + '_' + nx] = 0.65; sfx('warn'); }
+      } else {
+        sfx(uw ? 'splash' : 'dig');
       }
     }
     run.m = run.py * MPR;
@@ -386,11 +416,16 @@
     var curSt = stratum(run.m);
     if (run.m > 0 && curSt.id !== run.lastSt) { run.lastSt = curSt.id; banner(curSt.name + ' (' + curSt.min + 'm–' + Math.min(4000, curSt.max) + 'm)', 3000); }
     if (run.oil <= 0) { run.oil = 65; run.py = run.cp; run.px = 6; run.vy = run.py * TILE; run.m = run.py * MPR; toast('Lamp Oil low — returned safely to Checkpoint!'); }
-    if (run.gIdx < GATE_M.length && run.m >= GATE_M[run.gIdx] && !run.pr && !run.anim && !run.done) {
-      clearGateRowTiles(run.gIdx);
-      openDrill();
+    if (run.m >= 3980 && !run.done) {
+      victory();
+    } else if (!run.pr && !run.anim && !run.done) {
+      if (run.gIdx < GATE_M.length && run.m >= GATE_M[run.gIdx]) {
+        clearGateRowTiles(run.gIdx);
+        openDrill('gate');
+      } else if (run.chg >= 6) {
+        openDrill('charge');
+      }
     }
-    if (run.m >= 3980 && !run.done) victory();
     save(); hud();
   }
 
@@ -444,33 +479,85 @@
   }
 
   function makeChips(target) {
-    var rng = rng32(run.seed + run.gIdx * 97 + target.b * 13), opts = [target];
+    var rng = rng32(run.seed + run.qIdx * 97 + target.b * 13), opts = [target];
+    var hasRef = function (v) {
+      return opts.some(function (o) { return o.b === v.b && o.c === v.c && o.v === v.v; });
+    };
     var same = ds.verses.filter(function (v) { return (v.b !== target.b || v.c !== target.c || v.v !== target.v) && ds.books[v.b].d === ds.books[target.b].d; });
     var pool = same.length >= 3 ? same : ds.verses, guard = 0;
-    while (opts.length < 4 && guard++ < 50) { var c = pool[Math.floor(rng() * pool.length)]; if (c && opts.indexOf(c) === -1) opts.push(c); }
+    while (opts.length < 4 && guard++ < 60) { var c = pool[Math.floor(rng() * pool.length)]; if (c && !hasRef(c)) opts.push(c); }
+    guard = 0;
+    while (opts.length < 4 && guard++ < 80) { var fb = ds.verses[Math.floor(rng() * ds.verses.length)]; if (fb && !hasRef(fb)) opts.push(fb); }
     for (var i = opts.length - 1; i > 0; i--) { var j = Math.floor(rng() * (i + 1)), tmp = opts[i]; opts[i] = opts[j]; opts[j] = tmp; }
     return opts;
   }
 
-  function openDrill() {
+  function openDrill(reason) {
     if (!ds || !run.deck.length) return;
-    if (run.gIdx >= 7) run.deck.push(ds.verses[Math.floor(Math.random() * ds.verses.length)]);
-    var target = run.deck[run.gIdx % run.deck.length], t = tr(), tb = ds.books[target.b];
-    run.pr = target; run.tm = 25;
-    $('dbd-modal-kicker').textContent = t.gt + ' ' + Math.min(7, run.gIdx + 1) + ' / 7 · ' + t.m[st.mode === 'daily' ? 0 : st.mode === 'christmas' ? 1 : 2];
-    $('dbd-modal-title').textContent = 'Ancient Vault Drill (' + run.m + 'm)';
+    hDir = null;
+    var why = reason === 'charge' ? 'charge' : 'gate';
+    var target = run.deck[run.qIdx % run.deck.length];
+    run.qIdx++;
+    var t = tr(), tb = ds.books[target.b], modeLbl = t.m[st.mode === 'daily' ? 0 : st.mode === 'christmas' ? 1 : 2];
+    run.pr = target; run.drillReason = why; run.tm = 25;
+    var hintStep = 0, maxTm = 25;
+    if (why === 'charge') {
+      $('dbd-modal-kicker').textContent = '⚡ MEGA-DRILL READY (6/6) · ' + modeLbl;
+      $('dbd-modal-title').textContent = 'Mega-Drill Plasma Surge (' + run.m + 'm)';
+    } else {
+      $('dbd-modal-kicker').textContent = t.gt + ' ' + Math.min(7, run.gIdx + 1) + ' / 7 · ' + modeLbl;
+      $('dbd-modal-title').textContent = 'Ancient Vault Drill (' + run.m + 'm)';
+    }
     var chips = makeChips(target);
     $('dbd-modal-body').innerHTML =
       '<div class="dbd-timer-bar"><div class="dbd-timer-fill" id="dbd-dbar" style="width:100%"></div></div>' +
-      '<div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:8px;color:var(--muted)"><span id="dbd-dclk">' + (st.untimed ? 'Relaxed' : '25s') + '</span><button type="button" class="dbd-secondary-btn" id="dbd-hbtn" style="min-height:34px;padding:4px 10px;font-size:12px">' + esc(t.h) + '</button></div>' +
-      '<div id="dbd-hbox" style="font-size:12px;color:var(--gold);margin-bottom:8px" hidden></div>' +
+      '<div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;margin-bottom:8px;color:var(--muted)"><span id="dbd-dclk">' + (st.untimed ? 'Relaxed' : '25s') + '</span><button type="button" class="dbd-secondary-btn" id="dbd-hbtn" style="min-height:36px;padding:4px 11px;font-size:12px">&#128161; ' + esc(t.h) + ' (1/3)</button></div>' +
+      '<div id="dbd-hbox" class="dbd-hint-box" aria-live="polite" hidden></div>' +
       '<blockquote class="dbd-quote">“' + esc(target.t) + '”</blockquote>' +
       '<form id="dbd-dform" method="post" action="javascript:void(0)"><div class="dbd-form-row"><input type="text" class="dbd-input" id="dbd-dinp" autocomplete="off" placeholder="' + esc(t.ph) + '"><button type="submit" class="dbd-primary-btn">' + esc(t.sub) + '</button></div></form>' +
       '<div id="dbd-cslot"></div><div style="font-size:12px;color:var(--muted);margin-top:8px">' + esc(t.ch) + '</div>' +
       '<div class="dbd-chips-grid">' + chips.map(function (ch) { return '<button type="button" class="dbd-chip-btn" data-b="' + ch.b + '" data-c="' + ch.c + '" data-v="' + ch.v + '">' + esc(ds.books[ch.b].n + ' ' + ch.c + ':' + ch.v) + '</button>'; }).join('') + '</div>';
     $('dbd-modal-backdrop').classList.add('open');
 
-    $('dbd-hbtn').addEventListener('click', function () { var hb = $('dbd-hbox'); hb.hidden = false; hb.textContent = tb.tm + ' · ' + tb.d + ' · ' + tb.ce + ' · XRef: ' + target.x; });
+    $('dbd-hbtn').addEventListener('click', function () {
+      var hb = $('dbd-hbox'), btn = $('dbd-hbtn');
+      if (!hb || !btn || hintStep >= 3) return;
+      hintStep++;
+      hb.hidden = false;
+      if (hintStep === 1) {
+        var testament = tb.tm === 'OT' ? 'Old Testament' : 'New Testament';
+        run.tm += 6;
+        maxTm = Math.max(maxTm, run.tm);
+        if (!st.untimed) {
+          if ($('dbd-dbar')) $('dbd-dbar').style.width = clp((run.tm / maxTm) * 100, 0, 100) + '%';
+          if ($('dbd-dclk')) $('dbd-dclk').textContent = Math.max(0, Math.ceil(run.tm)) + 's';
+        }
+        hb.innerHTML = '<div><strong>' + esc(t.h) + ' 1/3:</strong> ' + esc(testament) + ' · ' + esc(tb.d) + (tb.ce ? ' (' + esc(tb.ce) + ')' : '') + (!st.untimed ? ' <span class="dbd-hint-time">+6s</span>' : '') + '</div>';
+        btn.textContent = '💡 ' + t.h + ' (2/3)';
+        sfx('pick');
+      } else if (hintStep === 2) {
+        hb.innerHTML += '<div><strong>' + esc(t.h) + ' 2/3:</strong> ' + esc(tb.n) + ' · Cross-Ref: ' + esc(target.x) + '</div>';
+        btn.textContent = '💡 ' + t.h + ' (3/3 — 50/50)';
+        sfx('pick');
+      } else if (hintStep === 3) {
+        var wrong = Array.prototype.slice.call($('dbd-modal-body').querySelectorAll('.dbd-chip-btn')).filter(function (el) {
+          return Number(el.getAttribute('data-b')) !== target.b || Number(el.getAttribute('data-c')) !== target.c || Number(el.getAttribute('data-v')) !== target.v;
+        });
+        for (var wi = wrong.length - 1; wi > 0; wi--) {
+          var wj = Math.floor(Math.random() * (wi + 1)), wt = wrong[wi]; wrong[wi] = wrong[wj]; wrong[wj] = wt;
+        }
+        wrong.slice(0, 2).forEach(function (el) {
+          el.disabled = true;
+          el.classList.add('dbd-chip-eliminated');
+          el.setAttribute('aria-disabled', 'true');
+        });
+        hb.innerHTML += '<div><strong>' + esc(t.h) + ' 3/3 (50/50):</strong> ' + esc(tb.n) + ' Chapter ' + target.c + ' · 2 incorrect choices removed</div>';
+        btn.textContent = '💡 ' + t.h + ' (3/3 ✓)';
+        btn.disabled = true;
+        btn.setAttribute('aria-disabled', 'true');
+        sfx('pick');
+      }
+    });
     $('dbd-dform').addEventListener('submit', function (e) {
       e.preventDefault();
       var p = parseRef($('dbd-dinp').value);
@@ -484,13 +571,16 @@
       scoreDrill(p.idx, p.c, p.v);
     });
     $('dbd-modal-body').querySelectorAll('.dbd-chip-btn').forEach(function (b) {
-      b.addEventListener('click', function () { scoreDrill(Number(b.getAttribute('data-b')), Number(b.getAttribute('data-c')), Number(b.getAttribute('data-v'))); });
+      b.addEventListener('click', function () {
+        if (b.disabled) return;
+        scoreDrill(Number(b.getAttribute('data-b')), Number(b.getAttribute('data-c')), Number(b.getAttribute('data-v')));
+      });
     });
     clearInterval(run.iv);
     if (!st.untimed) {
       run.iv = setInterval(function () {
         run.tm -= 0.25;
-        if ($('dbd-dbar')) $('dbd-dbar').style.width = clp((run.tm / 25) * 100, 0, 100) + '%';
+        if ($('dbd-dbar')) $('dbd-dbar').style.width = clp((run.tm / maxTm) * 100, 0, 100) + '%';
         if ($('dbd-dclk')) $('dbd-dclk').textContent = Math.max(0, Math.ceil(run.tm)) + 's';
         if (run.tm <= 0) { clearInterval(run.iv); scoreDrill(-1, null, null); }
       }, 250);
@@ -499,8 +589,9 @@
 
   function scoreDrill(bIdx, ch, v) {
     clearInterval(run.iv);
-    var target = run.pr; if (!target) return;
-    run.pr = null; closeModal();
+    var target = run.pr, reason = run.drillReason || 'gate';
+    if (!target) return;
+    run.pr = null; run.drillReason = null; closeModal();
     var eb = bIdx === target.b, ec = ch === target.c, ev = v === target.v, sd = bIdx >= 0 && ds.books[bIdx].d === ds.books[target.b].d;
     var tier = RARITIES[4];
     if (eb && ec && ev && (run.tm >= 15 || st.untimed)) tier = RARITIES[0];
@@ -508,25 +599,75 @@
     else if (eb && ch && Math.abs(ch - target.c) <= 3) tier = RARITIES[2];
     else if (eb || sd) tier = RARITIES[3];
 
-    run.sc += Math.round(tier.pts * (st.exp === 'priscilla' ? 1.25 : 1));
+    var ptsGain = Math.round(tier.pts * (st.exp === 'priscilla' ? 1.25 : 1));
+    run.sc += ptsGain;
     run.chg = 0;
     var ref = ds.books[target.b].n + ' ' + target.c + ':' + target.v;
-    if (run.gIdx < 7) { clearGateRowTiles(run.gIdx); st.gates[run.gIdx] = { k: tier.key, m: tier.m, r: ref }; run.gIdx++; st.gatesCleared++; }
-    checkUnlocks(); passport();
-    banner(tier.name + ' (+' + tier.m + 'm) · ' + ref, 4000);
+    var isGateTrigger = (reason === 'gate') || (run.gIdx < GATE_M.length && run.m >= GATE_M[run.gIdx]);
+    var endRow;
+
+    if (isGateTrigger) {
+      if (run.gIdx < GATE_M.length) {
+        clearGateRowTiles(run.gIdx);
+        st.gates[run.gIdx] = { k: tier.key, m: tier.m, r: ref };
+        run.gIdx++;
+        st.gatesCleared++;
+      }
+      endRow = clp(run.py + Math.round(tier.m / MPR), run.py + 5, ROWS - 1);
+      while (run.gIdx < GATE_M.length && endRow * MPR >= GATE_M[run.gIdx]) {
+        clearGateRowTiles(run.gIdx);
+        st.gates[run.gIdx] = { k: tier.key, m: tier.m, r: ref };
+        run.gIdx++;
+        st.gatesCleared++;
+      }
+    } else {
+      var bonusM = Math.max(50, Math.round((tier.m * 0.45) / MPR) * MPR);
+      endRow = clp(run.py + Math.round(bonusM / MPR), run.py + 5, ROWS - 1);
+      if (run.gIdx < GATE_M.length) {
+        var nextGateRow = Math.floor(GATE_M[run.gIdx] / MPR);
+        if (run.py < nextGateRow && endRow >= nextGateRow) {
+          if (nextGateRow - 1 >= run.py + 3) {
+            endRow = nextGateRow - 1;
+          } else {
+            var clearedGateIdx = run.gIdx;
+            clearGateRowTiles(clearedGateIdx);
+            run.gIdx++;
+            st.gatesCleared++;
+            if (run.gIdx < GATE_M.length) {
+              var afterGateRow = Math.floor(GATE_M[run.gIdx] / MPR);
+              if (endRow >= afterGateRow) {
+                endRow = Math.max(run.py + 5, afterGateRow - 1);
+              }
+            }
+            st.gates[clearedGateIdx] = { k: tier.key, m: (endRow - run.py) * MPR, r: ref };
+          }
+        }
+      }
+    }
+
+    var actualJumpM = Math.max(0, (endRow - run.py) * MPR);
+    checkUnlocks(); passport(); hud();
+    banner((isGateTrigger ? '' : '⚡ ') + tier.name + (isGateTrigger ? '' : ' Surge') + ' (+' + actualJumpM + 'm · +' + ptsGain + ') · ' + ref, 4000);
     sfx('drill');
-    run.anim = { s: run.py, e: clp(run.py + Math.round(tier.m / MPR), run.py + 5, ROWS - 1), p: 0, d: st.rm ? 0.25 : 1.05, c: tier.col };
+    run.anim = { s: run.py, e: endRow, p: 0, d: st.rm ? 0.25 : 1.05, c: tier.col };
   }
 
   function victory() {
     if (run.done) return;
+    hDir = null;
     run.done = true; st.bestDepth = 4000;
     checkUnlocks(); passport(); save(); sfx('relic');
     banner(tr().vic, 5000);
     setTimeout(function () { openMenu(true, 'expedition'); }, 900);
   }
 
-  function closeModal() { clearInterval(run.iv); run.pr = null; $('dbd-modal-backdrop').classList.remove('open'); }
+  function closeModal() {
+    clearInterval(run.iv);
+    var wasCharge = Boolean(run.pr && run.drillReason === 'charge');
+    run.pr = null; run.drillReason = null;
+    if (wasCharge && run.chg >= 6) { run.chg = 0; hud(); }
+    $('dbd-modal-backdrop').classList.remove('open');
+  }
 
   function renderTeachLogHtml() {
     var cats = getAllTeachingsFlat();
@@ -579,7 +720,7 @@
           '<button type="button" class="' + (st.mode === 'practice' ? 'dbd-primary-btn' : 'dbd-secondary-btn') + '" data-nm="practice">' + esc(t.m[2]) + '</button>' +
         '</div>' +
         '<p style="font-size:13px;font-weight:700;color:var(--gold);margin:0 0 4px">' + esc(t.t) + (t.subtitle ? ' — ' + esc(t.subtitle) : '') + '</p>' +
-        '<p style="font-size:12px;color:var(--muted);margin:0 0 10px">Dig downward or sideways (Arrow Keys / A-S-D / Tap / 3-button thumb pad). Every block teaches a BSB insight! Crossing Vault Gate depths triggers 25s BSB Rarity-Trivia.</p>' +
+        '<p style="font-size:12px;color:var(--muted);margin:0 0 10px">Dig downward or sideways (Arrow Keys / A-S-D / Tap / 3-button thumb pad). Chain rapid digs for up to x5 Dig Flow! Reaching 6/6 Drill Charge (⚡) or crossing a Vault Gate auto-deploys the Mega-Drill BSB challenge.</p>' +
         '<div class="dbd-menu-grid">' +
           '<button type="button" class="dbd-secondary-btn" id="btn-explorer">🧭 <span id="txt-explorer">' + esc(t.ex) + '</span> (' + esc(expObj().name) + ')</button>' +
           '<button type="button" class="dbd-secondary-btn" id="btn-season">❄️ <span id="txt-season">' + esc(t.se) + '</span></button>' +
@@ -711,19 +852,26 @@
     if (!btn) return;
     var isFs = Boolean(document.fullscreenElement || document.webkitFullscreenElement || document.documentElement.getAttribute('data-bda-fullscreen') === '1');
     btn.setAttribute('aria-pressed', isFs ? 'true' : 'false');
-    btn.textContent = isFs ? '✕' : '⛶';
+    btn.textContent = '⛶';
     btn.title = isFs ? 'Exit Fullscreen (F)' : 'Fullscreen (F)';
   }
 
   function toggleFullscreen() {
     var root = document.documentElement;
     var nativeFs = document.fullscreenElement || document.webkitFullscreenElement;
+    var isFramed = false;
+    try { isFramed = window.self !== window.top; } catch (e) { isFramed = true; }
     if (nativeFs) {
       root.removeAttribute('data-bda-fullscreen');
       try {
         if (document.exitFullscreen) document.exitFullscreen().catch(function () {});
         else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
       } catch (e) {}
+    } else if (!isFramed && root.getAttribute('data-bda-fullscreen') === '1' && (root.requestFullscreen || root.webkitRequestFullscreen)) {
+      try {
+        if (root.requestFullscreen) root.requestFullscreen().catch(function () { root.removeAttribute('data-bda-fullscreen'); syncFullscreenUi(); });
+        else if (root.webkitRequestFullscreen) root.webkitRequestFullscreen();
+      } catch (e) { root.removeAttribute('data-bda-fullscreen'); }
     } else if (root.getAttribute('data-bda-fullscreen') === '1') {
       root.removeAttribute('data-bda-fullscreen');
     } else {
@@ -742,6 +890,35 @@
     resize();
   }
 
+  function closeEmbedTheater() {
+    var sent = false;
+    try {
+      if (window.parent && window.parent !== window) {
+        window.parent.postMessage({ type: 'BDA_CLOSE_THEATER', app: 'daily-scripture-quest' }, '*');
+        sent = true;
+      }
+    } catch (e) {}
+    if (!sent) {
+      try {
+        if (window.history && window.history.length > 1) window.history.back();
+      } catch (e) {}
+    }
+  }
+
+  function updateStreakHud() {
+    var el = $('val-streak');
+    if (!el) return;
+    if (run.streak >= 2) {
+      el.hidden = false;
+      el.textContent = '🔥x' + run.streak;
+      el.className = 'dbd-streak-badge s' + run.streak;
+    } else {
+      el.hidden = true;
+      el.textContent = '';
+      el.className = 'dbd-streak-badge';
+    }
+  }
+
   function hud() {
     var t = tr(), s = stratum(run.m);
     if ($('dbd-title')) $('dbd-title').textContent = t.t;
@@ -753,6 +930,12 @@
     if ($('lbl-oil')) $('lbl-oil').textContent = t.o;
     if ($('val-oil-bar')) $('val-oil-bar').style.width = Math.round(run.oil) + '%';
     if ($('val-oil-pct')) $('val-oil-pct').textContent = Math.round(run.oil) + '%';
+    if ($('val-chg')) {
+      var chgReady = run.chg >= 6;
+      $('val-chg').textContent = chgReady ? '⚡ READY' : ('⚡ ' + Math.min(6, run.chg) + '/6');
+      if ($('dbd-chg-wrap')) $('dbd-chg-wrap').classList.toggle('ready', chgReady);
+    }
+    updateStreakHud();
     if ($('txt-menu')) $('txt-menu').textContent = t.mn;
     if ($('dbd-dpad')) $('dbd-dpad').classList.toggle('hidden-pad', !st.dpad);
     var gh = '';
@@ -766,20 +949,12 @@
         p.addEventListener('click', function () {
           var idx = Number(p.getAttribute('data-gp')), gr = st.gates[idx];
           if (gr) toast(t.gt + ' ' + (idx + 1) + ': ' + gr.r + ' (+' + gr.m + 'm)');
-          else if (idx === run.gIdx) $('dbd-action-btn').click();
-          else toast(t.gt + ' ' + (idx + 1) + ' @ ' + GATE_M[idx] + 'm');
+          else if (idx === run.gIdx && (run.m >= GATE_M[idx] || run.chg >= 6)) openDrill(run.m >= GATE_M[idx] ? 'gate' : 'charge');
+          else toast(t.gt + ' ' + (idx + 1) + ' @ ' + GATE_M[idx] + 'm · ⚡ ' + Math.min(6, run.chg) + '/6');
         });
       });
     }
     if ($('dbd-ruler-you')) { $('dbd-ruler-you').style.top = clp(run.m / 40, 0, 100) + '%'; $('dbd-ruler-m').textContent = run.m + 'm'; }
-    var dive = run.m >= 2300 && run.m < 3200, ab = $('dbd-action-btn');
-    if (ab) {
-      ab.classList.toggle('dive-mode', dive);
-      ab.classList.toggle('ready', run.chg >= 6 || (run.gIdx < 7 && Math.abs(run.m - GATE_M[run.gIdx]) <= 50));
-      $('dbd-action-icon').textContent = dive ? '🤿' : '⚡';
-      $('dbd-action-label').textContent = dive ? t.dv : t.dr;
-      $('dbd-action-sub').textContent = t.gt + ' ' + Math.min(7, run.gIdx + 1) + ' · ' + (run.gIdx < 7 ? GATE_M[run.gIdx] + 'm' : '4,000m');
-    }
     syncFullscreenUi();
   }
 
@@ -876,39 +1051,121 @@
     gC.beginPath(); gC.moveTo(cx, cy - 8); gC.lineTo(cx + run.dir * rad * 0.95, cy - 52); gC.lineTo(cx + run.dir * rad * 0.95, cy + 52); gC.closePath(); gC.fill();
   }
 
+  function drawProximityPulse(ox, oy, sec) {
+    if (!grid.length || run.anim) return;
+    var rMin = Math.max(1, run.py - 3), rMax = Math.min(ROWS, run.py + 3);
+    var cMin = Math.max(0, run.px - 3), cMax = Math.min(COLS - 1, run.px + 3);
+    var bestDist = 99, bestType = 0, bestC = 0, bestR = 0;
+    for (var rr = rMin; rr <= rMax; rr++) {
+      var row = grid[rr];
+      if (!row) continue;
+      for (var cc = cMin; cc <= cMax; cc++) {
+        var tile = row[cc];
+        if (tile !== 8 && tile !== 5) continue;
+        var dist = Math.hypot(cc - run.px, rr - run.py);
+        if (dist > 3.05) continue;
+        var better = (tile === 8 && bestType !== 8) || (tile === bestType && dist < bestDist) || (bestType === 0);
+        if (better) { bestDist = dist; bestType = tile; bestC = cc; bestR = rr; }
+      }
+    }
+    if (!bestType) return;
+    var cx = ox + run.vx + 22, cy = oy + run.vy + 22;
+    var prox = clp(1 - (bestDist - 1) / 2.2, 0.25, 1);
+    var isRelic = bestType === 8;
+    var rgb = isRelic ? '253,224,71' : '250,204,21';
+    var ang = Math.atan2(bestR - run.py, bestC - run.px);
+
+    gC.save();
+    if (st.rm) {
+      gC.strokeStyle = 'rgba(' + rgb + ',' + (0.28 + prox * 0.28).toFixed(2) + ')';
+      gC.lineWidth = isRelic ? 2.2 : 1.7;
+      gC.beginPath(); gC.arc(cx, cy, 34, 0, Math.PI * 2); gC.stroke();
+    } else {
+      var phase = (sec * (1.05 + prox * 1.35)) % 1;
+      var rad = 22 + phase * (38 + prox * 20);
+      var alpha = (1 - phase) * (0.26 + prox * 0.36);
+      gC.strokeStyle = 'rgba(' + rgb + ',' + alpha.toFixed(2) + ')';
+      gC.lineWidth = isRelic ? 2.4 : 1.8;
+      gC.beginPath(); gC.arc(cx, cy, rad, 0, Math.PI * 2); gC.stroke();
+
+      // Subtle directional golden shimmer arc hinting toward buried Relic or Scroll
+      gC.strokeStyle = 'rgba(' + (isRelic ? '254,240,138' : '147,197,253') + ',' + (0.35 + prox * 0.4).toFixed(2) + ')';
+      gC.lineWidth = 2.6;
+      gC.beginPath(); gC.arc(cx, cy, 28 + Math.sin(sec * 5) * 2.5, ang - 0.42, ang + 0.42); gC.stroke();
+    }
+    gC.restore();
+  }
+
   function frame(ts) {
     var dt = Math.min(0.05, (ts - lastT) / 1000 || 0.016), sec = ts / 1000; lastT = ts;
     if (hDir && (hDir === 'left' || hDir === 'right' || hDir === 'down')) {
       hTim -= dt;
       if (hTim <= 0) { hTim = 0.14; move(hDir === 'left' ? -1 : hDir === 'right' ? 1 : 0, hDir === 'down' ? 1 : 0); }
     }
+    if (!run.pr && !run.anim && !$('dbd-modal-backdrop').classList.contains('open')) {
+      if (run.streakTimer > 0) {
+        run.streakTimer -= dt;
+        if (run.streakTimer <= 0) {
+          run.streakTimer = 0;
+          if (run.streak > 1 || run.streakCount > 0) {
+            run.streak = 1; run.streakCount = 0; updateStreakHud();
+          }
+        }
+      }
+    }
     if (run.anim) {
       var a = run.anim; a.p += dt / a.d;
       var cr = Math.floor(a.s + (a.e - a.s) * Math.min(1, a.p));
-      for (var r = a.s; r <= cr; r++) if (grid[r] && grid[r][run.px] !== 9 && grid[r][run.px] !== 10) { if (grid[r][run.px] > 0) collect(grid[r][run.px], r, run.px, true); grid[r][run.px] = 0; hp[r][run.px] = 0; }
+      for (var r = a.s; r <= cr; r++) {
+        if (!grid[r]) continue;
+        var gt = grid[r][run.px];
+        if (gt === 10) {
+          run.oil = 100; run.cp = Math.max(run.cp, r);
+          if (!wob['cp_' + r + '_' + run.px]) { wob['cp_' + r + '_' + run.px] = true; collect(10, r, run.px, true); }
+        } else if (gt === 9) {
+          grid[r][run.px] = 0; hp[r][run.px] = 0;
+        } else if (gt > 0) {
+          collect(gt, r, run.px, true); grid[r][run.px] = 0; hp[r][run.px] = 0;
+        }
+      }
       run.py = cr; run.vy = cr * TILE; run.m = cr * MPR; if (run.m > run.maxM) run.maxM = run.m; shake = 6;
-      burst(run.px * TILE + 22, run.vy + TILE, a.c, 3, true);
+      burst(run.px * TILE + 22, run.vy + TILE, [a.c, '#ffffff', '#fde047'], 4, true);
       if (a.p >= 1) {
-        for (var dc = -1; dc <= 1; dc++) { var cc = clp(run.px + dc, 0, COLS - 1); grid[a.e][cc] = 0; hp[a.e][cc] = 0; }
-        run.py = a.e; run.m = a.e * MPR; run.cp = Math.max(run.cp, run.py); run.oil = Math.min(100, run.oil + 25);
-        run.anim = null; shake = 0; if (run.m >= 3980) victory(); save(); hud(); buildRuler();
+        for (var dc = -1; dc <= 1; dc++) {
+          var cc = clp(run.px + dc, 0, COLS - 1);
+          if (grid[a.e] && grid[a.e][cc] !== 10) { grid[a.e][cc] = 0; hp[a.e][cc] = 0; }
+        }
+        run.py = a.e; run.vy = a.e * TILE; run.m = a.e * MPR; run.chg = 0;
+        if (run.m > run.maxM) run.maxM = run.m;
+        if (run.maxM > st.bestDepth) { st.bestDepth = run.maxM; checkUnlocks(); }
+        run.cp = Math.max(run.cp, run.py); run.oil = Math.min(100, run.oil + 25);
+        run.anim = null; shake = 0;
+        if (run.m >= 3980) victory();
+        passport(); save(); hud(); buildRuler();
       }
     } else {
-      run.vx += (run.px * TILE - run.vx) * Math.min(1, dt * 16);
-      run.vy += (run.py * TILE - run.vy) * Math.min(1, dt * 16);
+      var posDamp = 1 - Math.exp(-16 * dt);
+      run.vx += (run.px * TILE - run.vx) * posDamp;
+      run.vy += (run.py * TILE - run.vy) * posDamp;
     }
     if (run.sw > 0) run.sw = Math.max(0, run.sw - dt);
     if (shake > 0) shake = Math.max(0, shake - dt * 14);
     updateBoulders(dt);
 
     var ww = COLS * TILE;
+    var camXDamp = 1 - Math.exp(-9 * dt);
     if (vw < ww) {
       var targetCamX = clp(run.vx + TILE / 2 - vw * 0.44, -12, ww - vw + 54);
-      camX += (targetCamX - camX) * Math.min(1, dt * 10);
+      camX += (targetCamX - camX) * camXDamp;
     } else {
       camX = 0;
     }
-    camY += ((run.vy - vh * 0.42) - camY) * Math.min(1, dt * 10);
+    var baseLead = run.anim ? (TILE * 2.1) : (run.py > 2 ? (TILE * 0.65) : 0);
+    run.camLeadY += (baseLead - run.camLeadY) * (1 - Math.exp(-3.4 * dt));
+    var depthBlend = clp((run.py - 1) / 3, 0, 1);
+    var anchorY = vh * (0.42 - 0.06 * depthBlend);
+    var targetCamY = run.vy - anchorY + run.camLeadY;
+    camY += (targetCamY - camY) * (1 - Math.exp(-8.5 * dt));
 
     [wC, gC, fC].forEach(function (c) { c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, vw, vh); });
     var sx = shake > 0 ? (Math.random() - 0.5) * shake : 0, sy = shake > 0 ? (Math.random() - 0.5) * shake : 0;
@@ -960,7 +1217,18 @@
     });
 
     drawPlayer(ox + run.vx, oy + run.vy, sec);
-    if (run.anim) { gC.fillStyle = 'rgba(253,224,71,0.55)'; gC.fillRect(ox + run.px * TILE + 8, 0, TILE - 16, oy + run.vy + TILE); }
+    drawProximityPulse(ox, oy, sec);
+    if (run.anim) {
+      var bx = ox + run.px * TILE;
+      gC.save();
+      gC.globalAlpha = 0.52;
+      gC.fillStyle = run.anim.c || '#fde047';
+      gC.fillRect(bx + 6, 0, TILE - 12, oy + run.vy + TILE);
+      gC.globalAlpha = 0.72;
+      gC.fillStyle = '#ffffff';
+      gC.fillRect(bx + 16, 0, TILE - 32, oy + run.vy + TILE);
+      gC.restore();
+    }
 
     if (!st.rm) {
       while (drops.length < 34) drops.push({ x: Math.random() * vw, y: Math.random() * vh, vy: 24 + Math.random() * 24, sz: 2 + Math.random() * 2.5 });
@@ -972,8 +1240,15 @@
       });
       for (var pi = pts.length - 1; pi >= 0; pi--) {
         var pt = pts[pi]; pt.l -= dt; if (pt.l <= 0) { pts.splice(pi, 1); continue; }
-        pt.vy += 220 * dt; pt.x += pt.vx * dt; pt.y += pt.vy * dt;
-        fC.globalAlpha = clp(pt.l / pt.ml, 0, 1); fC.fillStyle = pt.col; fC.fillRect(ox + pt.x, oy + pt.y, pt.sz, pt.sz);
+        pt.vy += (pt.sp ? 165 : 220) * dt; pt.x += pt.vx * dt; pt.y += pt.vy * dt;
+        var ptx = ox + pt.x, pty = oy + pt.y;
+        fC.globalAlpha = clp(pt.l / pt.ml, 0, 1); fC.fillStyle = pt.col;
+        if (pt.sp) {
+          var hs = pt.sz * 0.72;
+          fC.beginPath(); fC.moveTo(ptx, pty - hs); fC.lineTo(ptx + hs, pty); fC.lineTo(ptx, pty + hs); fC.lineTo(ptx - hs, pty); fC.closePath(); fC.fill();
+        } else {
+          fC.fillRect(ptx, pty, pt.sz, pt.sz);
+        }
       }
     }
 
@@ -1006,9 +1281,10 @@
     }
 
     if ($('btn-fullscreen')) $('btn-fullscreen').addEventListener('click', toggleFullscreen);
-    if ($('btn-menu')) $('btn-menu').addEventListener('click', function () { openMenu(false, 'expedition'); });
+    if ($('btn-menu')) $('btn-menu').addEventListener('click', function () { hDir = null; openMenu(false, 'expedition'); });
+    if ($('btn-close-embed')) $('btn-close-embed').addEventListener('click', closeEmbedTheater);
     if ($('dbd-modal-close')) $('dbd-modal-close').addEventListener('click', closeModal);
-    if ($('dbd-modal-backdrop')) $('dbd-modal-backdrop').addEventListener('click', function (e) { if (e.target === e.currentTarget) closeModal(); });
+    if ($('dbd-modal-backdrop')) $('dbd-modal-backdrop').addEventListener('click', function (e) { if (e.target === e.currentTarget && !run.pr) closeModal(); });
 
     if ($('dbd-teach-toggle')) {
       $('dbd-teach-toggle').addEventListener('click', function (e) {
@@ -1021,16 +1297,11 @@
       });
     }
     if ($('dbd-teach-card')) {
-      $('dbd-teach-card').addEventListener('click', function () { openMenu(false, 'teach'); });
+      $('dbd-teach-card').addEventListener('click', function () { hDir = null; openMenu(false, 'teach'); });
       $('dbd-teach-card').addEventListener('keydown', function (e) {
-        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openMenu(false, 'teach'); }
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); hDir = null; openMenu(false, 'teach'); }
       });
     }
-
-    $('dbd-action-btn').addEventListener('click', function () {
-      if (run.chg >= 6 || (run.gIdx < 7 && Math.abs(run.m - GATE_M[run.gIdx]) <= 50)) openDrill();
-      else toast('Dig ' + (6 - run.chg) + ' more blocks or reach a Vault Seal!');
-    });
 
     document.querySelectorAll('.dbd-pad-btn').forEach(function (b) {
       var dir = b.getAttribute('data-dir');
@@ -1068,9 +1339,6 @@
       if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') { e.preventDefault(); move(0, 1); }
       else if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') { e.preventDefault(); move(-1, 0); }
       else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') { e.preventDefault(); move(1, 0); }
-      else if (e.key === ' ' || e.key === 'Enter') {
-        if (!$('dbd-modal-backdrop').classList.contains('open')) { e.preventDefault(); $('dbd-action-btn').click(); }
-      }
     });
   }
 

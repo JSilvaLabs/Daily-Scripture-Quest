@@ -7,7 +7,7 @@
 <meta name="bda-release" content="2026.12.05">
 <meta name="theme-color" content="#14532D">
 <meta name="description" content="Daily Bible Dig — Dig for verses and explore Berean Standard Bible truths across 7 Vault Gates.">
-<title>Daily Bible Dig | Bible Doctrine Academy</title>
+<title>Bible Dig</title>
 <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192x192.png">
 <link rel="apple-touch-icon" href="./icons/icon-192x192.png">
 <link rel="manifest" href="./manifest.json">
@@ -18,9 +18,9 @@
   try{inApp=Boolean(p&&p.get('in_app')==='1')||/BuddyBoss-?App|LearnDash-?App|com\.bibledoc\.academy/i.test(navigator.userAgent||'')||sessionStorage.getItem('bda_in_app')==='1';}catch(e){inApp=Boolean(p&&p.get('in_app')==='1');}
   var emb=inApp;
   if(!emb){try{emb=Boolean(p&&p.get('embed')==='1')||(window.self!==window.top);}catch(e){emb=true;}}
-  if(inApp){try{sessionStorage.setItem('bda_in_app','1');}catch(e){}document.documentElement.setAttribute('data-bda-in-app','1');document.documentElement.setAttribute('data-bda-embed','1');}
+  if(inApp){try{sessionStorage.setItem('bda_in_app','1');}catch(e){}document.documentElement.setAttribute('data-bda-in-app','1');document.documentElement.setAttribute('data-bda-embed','1');document.title='\u2060';}
   else if(emb){document.documentElement.setAttribute('data-bda-embed','1');}
-  if(p&&p.get('fs')==='1'){document.documentElement.setAttribute('data-bda-fullscreen','1');}
+  if(!(p&&p.get('fs')==='0')){document.documentElement.setAttribute('data-bda-fullscreen','1');}
   var ut=p?p.get('theme'):null,th='dark';
   try{
     if(ut==='light'||ut==='dark'){th=ut;sessionStorage.setItem('bda_theme_v31',th);localStorage.setItem('bda_theme_v31',th);}
@@ -41,11 +41,11 @@
   };
 })();
 </script>
-<script src="./bda-seasonal-theme.js?v=20261205e"></script>
+<script src="./bda-seasonal-theme.js?v=20261206a"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700&family=Inter:wght@400;600;700;800&family=Lora:wght@500;700&family=Noto+Sans+Arabic:wght@400;700&family=Noto+Sans+Hebrew:wght@400;700&family=Vazirmatn:wght@400;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
-<link rel="stylesheet" href="./style.css?v=20261205e">
+<link rel="stylesheet" href="./style.css?v=20261206a">
 </head>
 <body>
 <header id="bda-global-nav" aria-hidden="true">
@@ -74,17 +74,22 @@
           <div class="dbd-stat-pill dbd-score-oil-pill">
             <span class="dbd-stat-lbl dbd-score-lbl" id="lbl-score">SCORE</span>
             <strong id="val-score">0 · &#128220;0</strong>
+            <span class="dbd-streak-badge" id="val-streak" hidden></span>
             <span class="dbd-oil-wrap">
               <span class="dbd-stat-lbl dbd-oil-lbl" id="lbl-oil">OIL</span>
               <span class="dbd-oil-track"><span class="dbd-oil-fill" id="val-oil-bar"></span></span>
               <strong id="val-oil-pct">100%</strong>
             </span>
+            <span class="dbd-chg-wrap" id="dbd-chg-wrap" aria-label="Drill Charge">
+              <strong id="val-chg">&#9889; 0/6</strong>
+            </span>
           </div>
         </div>
         <div class="dbd-gates-bar" id="dbd-gates-bar" aria-label="7 Vault Gate Progress"></div>
         <div class="dbd-hud-actions">
-          <button type="button" class="dbd-hud-btn dbd-hud-icon-btn" id="btn-fullscreen" aria-label="Fullscreen" aria-pressed="false" title="Fullscreen (F)">&#9974;</button>
+          <button type="button" class="dbd-hud-btn dbd-hud-icon-btn" id="btn-fullscreen" aria-label="Fullscreen" aria-pressed="true" title="Fullscreen (F)">&#9974;</button>
           <button type="button" class="dbd-hud-btn" id="btn-menu" aria-label="Menu">&#9776; <span class="dbd-btn-txt" id="txt-menu">Menu</span></button>
+          <button type="button" class="dbd-hud-btn dbd-hud-icon-btn dbd-close-embed-btn" id="btn-close-embed" aria-label="Close" title="Close">&#10005;</button>
         </div>
       </header>
       <div class="dbd-teach-card" id="dbd-teach-card" role="button" tabindex="0" aria-label="Live Discovery Teaching — open Field Teaching Log" hidden>
@@ -102,11 +107,6 @@
         <button type="button" class="dbd-pad-btn dbd-pad-down" data-dir="down" aria-label="Dig Down">&#9660;</button>
         <button type="button" class="dbd-pad-btn dbd-pad-right" data-dir="right" aria-label="Dig Right">&#9654;</button>
       </div>
-      <button type="button" class="dbd-action-btn" id="dbd-action-btn">
-        <span id="dbd-action-icon">&#9889;</span>
-        <span class="dbd-action-label" id="dbd-action-label">MEGA-DRILL</span>
-        <span class="dbd-action-sub" id="dbd-action-sub">Gate 1 · 250m</span>
-      </button>
     </div>
   </section>
 </main>
@@ -117,9 +117,9 @@
   </div>
 </div>
 <div class="dbd-toast" id="dbd-toast" role="status" aria-live="polite"></div>
-<script src="./data/dig-teachings.js?v=20261205e"></script>
-<script src="./app.js?v=20261205e"></script>
-<script src="./bda-logos-scholarly-bar.js?v=20261205e" defer></script>
-<script>if('serviceWorker'in navigator){window.addEventListener('load',function(){navigator.serviceWorker.register('./sw.js?v=20261205e').catch(function(){});});}</script>
+<script src="./data/dig-teachings.js?v=20261206a"></script>
+<script src="./app.js?v=20261206a"></script>
+<script src="./bda-logos-scholarly-bar.js?v=20261206a" defer></script>
+<script>if('serviceWorker'in navigator){window.addEventListener('load',function(){navigator.serviceWorker.register('./sw.js?v=20261206a').catch(function(){});});}</script>
 </body>
 </html>

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'daily-biblical-dig-v5-2026.12.05e';
+const CACHE_NAME = 'daily-biblical-dig-v6-2026.12.06a';
 const ASSETS = [
   './',
   './index.html',
